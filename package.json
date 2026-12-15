@@ -1,0 +1,25 @@
+{
+  "name": "connecto",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Connecto video consultation platform",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "prettier": "@connecto/config/prettier",
+  "devDependencies": {
+    "@connecto/config": "workspace:*",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.14"
+  }
+}

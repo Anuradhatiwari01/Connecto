@@ -1,0 +1,21 @@
+{
+  "name": "@connecto/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Connecto NestJS API (placeholder until the bootstrap issue)",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@connecto/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@connecto/config": "workspace:*",
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "~5.9.3"
+  }
+}
