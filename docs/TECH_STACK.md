@@ -1,0 +1,511 @@
+# TECH_STACK.md
+
+Technologies and architecture decisions for the **Connecto** video consultation application.
+
+This document records what we build with, why we chose it, what we rejected, and when to revisit each choice. It pairs with `DESIGN.md`, which covers the UI.
+
+---
+
+## 1. Summary
+
+| Layer | Choice |
+|---|---|
+| Web frontend | Next.js (React) + TypeScript |
+| Styling and UI | Tailwind CSS, shadcn/ui primitives, Lucide icons |
+| Client state | Zustand (UI state), TanStack Query (server state) |
+| Real-time media | WebRTC through **LiveKit** (SFU, TURN, egress) |
+| Backend | **NestJS** (TypeScript) on **Fastify**, modular monolith |
+| Realtime messaging | WebSocket gateway (NestJS) with Redis adapter |
+| Primary database | PostgreSQL with Prisma ORM |
+| Cache, presence, queues | Redis, BullMQ |
+| Object storage | S3-compatible storage + CDN |
+| Auth | Managed provider (Clerk, Auth0 or Keycloak), JWT sessions |
+| Mobile | Flutter or React Native (phase 3) |
+| Infrastructure | Docker, Kubernetes, Terraform |
+| CI/CD | GitHub Actions |
+| Observability | OpenTelemetry, Prometheus, Grafana, Sentry, Pino logs |
+| Testing | Vitest/Jest, Supertest, Playwright |
+
+## 2. Guiding principles
+
+1. **Buy the hard part, build the product.** Media routing is a specialist problem. Use LiveKit. Spend our time on meetings, chat, tools and experience.
+2. **One language end to end.** TypeScript across web, API and media SDKs, so types and validation schemas are shared and one team can work across the stack.
+3. **Modular monolith first.** Clear module boundaries now, separate services only when a measurement demands it.
+4. **Boring data layer.** PostgreSQL, Redis and S3 cover the first versions. Add other stores only when we hit real limits.
+5. **Stateless services.** Anything that must survive a restart or be shared between instances lives in Redis or Postgres.
+6. **Tokens are access control.** Users get short-lived, room-scoped media tokens from our API after we check permission.
+7. **Measure before scaling.** Every scaling step in section 11 has a trigger.
+
+## 3. Architecture at a glance
+
+```
+Clients (Web / iOS / Android / Desktop)
+   │ HTTPS + WebSocket                       │ WebRTC (UDP/TCP)
+   ▼                                         ▼
+Edge (CDN, WAF, load balancer)          TURN / STUN
+   │                                         │
+   ▼                                         ▼
+┌──────────────── Control plane ───────────┐  ┌───── Media plane (LiveKit) ─────┐
+│ NestJS modular monolith                  │  │ SFU cluster                     │
+│  auth · users · meetings · chat          │◄►│ Egress (recording)              │
+│  webhooks · recordings · notifications   │  │ SIP / RTMP (later)              │
+└───────┬───────────────┬──────────────────┘  └──────────────┬──────────────────┘
+        │               │                                    │
+   PostgreSQL     Redis + BullMQ                      S3 object storage + CDN
+```
+
+- **Control plane:** everything except live audio and video.
+- **Media plane:** LiveKit handles all audio and video routing, TURN and recording.
+- The two planes scale independently. The control plane scales on requests and open connections. The media plane scales on participants and bandwidth.
+
+## 4. Stack by layer
+
+### 4.1 Frontend
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Framework | Next.js (App Router) + TypeScript | Server rendering for marketing and dashboard pages. The call screen is a client component |
+| Styling | Tailwind CSS with the tokens in `DESIGN.md` | Glass and gradient utilities defined once in `tokens.css` |
+| Components | shadcn/ui (Dialog, Tooltip, DropdownMenu, Sheet) | Restyled to the design system. We own the code |
+| Icons | Lucide React | Matches the icon map in `DESIGN.md` |
+| Video | `@livekit/components-react` hooks and `livekit-client` | Custom tiles and control bar for the purple design. We do not use the default prebuilt UI |
+| Client state | Zustand | Layout mode, open panels, device selection |
+| Server state | TanStack Query | Meetings, history, profile data with caching |
+| Forms and validation | React Hook Form + Zod | Zod schemas are shared with the backend |
+| Realtime chat client | Native WebSocket wrapper or Socket.IO client | Must match the gateway choice in 4.3 |
+| Testing | Vitest, Testing Library, Playwright | Playwright runs call flows with fake media devices |
+
+**Media features on the client**
+
+- Device selection and a pre-join screen with camera and microphone preview
+- Active speaker detection, pinning, spotlight layout
+- Screen share through `getDisplayMedia`
+- Background blur and virtual backgrounds with MediaPipe (phase 3)
+
+### 4.2 Real-time media (LiveKit)
+
+| Concern | Choice |
+|---|---|
+| Topology | SFU (Selective Forwarding Unit) |
+| Adaptive quality | Simulcast and dynacast, so each viewer gets the layer that fits their bandwidth and tile size |
+| Audio codec | Opus |
+| Video codecs | VP8 and H.264 for compatibility, VP9 or AV1 where supported |
+| NAT traversal | STUN plus TURN (LiveKit built-in TURN, or coturn) |
+| Recording | LiveKit Egress (room composite to MP4, upload to S3) |
+| Audio processing | Browser echo cancellation, noise suppression, automatic gain. Optional RNNoise or Krisp later |
+| Webinars | RTMP or HLS egress through a CDN (phase 4) |
+| Phone dial-in | LiveKit SIP (phase 4) |
+| Hosting | LiveKit Cloud first, then self-hosted regional clusters |
+
+**Network requirements when self-hosting**
+
+- Public IPs and an open UDP port range on media nodes
+- A TCP/TLS fallback for restrictive networks, which is a meaningful share of real-world connections
+- Media nodes run outside the normal HTTP ingress, on their own node pool or VMs
+
+### 4.3 Backend
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Runtime and language | Node.js LTS, TypeScript (strict) | |
+| Framework | NestJS | Modules, dependency injection, guards, interceptors |
+| HTTP adapter | Fastify (`@nestjs/platform-fastify`) | Faster than Express, drop-in |
+| Validation | `class-validator` + `class-transformer` or Zod | DTO validation on every endpoint |
+| Config | `@nestjs/config` with schema validation | App refuses to start with missing config |
+| API docs | `@nestjs/swagger` (OpenAPI) | Generates the typed client used by the web app |
+| Realtime | `@nestjs/websockets` with Redis adapter | Chat, presence, in-meeting events |
+| Jobs | BullMQ | Emails, calendar invites, recording post-processing, cleanup |
+| Media SDK | `livekit-server-sdk` | Token creation, room control, webhook verification |
+| Rate limiting | `@nestjs/throttler` | Strict limits on auth and join endpoints |
+| Logging | Pino | Structured JSON with request and meeting IDs |
+
+**Backend modules**
+
+| Module | Responsibility |
+|---|---|
+| `auth` | Session verification, refresh, role guards, SSO later |
+| `users` | Profiles and settings |
+| `organizations` | Teams, roles, tenant data |
+| `meetings` | Create, schedule and join consultations, waiting room, host controls |
+| `livekit` | Token service, room service, webhook handler |
+| `chat` | Message persistence, history API, WebSocket gateway |
+| `recordings` | Egress jobs, storage metadata, signed playback URLs |
+| `notifications` | Email, push, calendar invites |
+| `notes` and `goals` | Session notes, goal tracker (from the quick tools row in `DESIGN.md`) |
+| `transcripts` | Live captions and stored transcripts |
+| `billing` | Stripe (later) |
+| `health` | Liveness and readiness probes |
+
+Each module owns its controller, service, DTOs and data access. Modules talk to each other through exported services or domain events, never through each other's tables.
+
+### 4.4 Data stores
+
+| Data | Store | Reason |
+|---|---|---|
+| Users, orgs, meetings, participants, messages, notes, goals, recording metadata | PostgreSQL | Relational, transactional, reliable |
+| Presence, waiting-room state, rate limits, pub/sub fan-out, job queues | Redis | Fast and ephemeral |
+| Recordings, attachments, avatars | S3-compatible storage + CDN | Cheap, durable, signed URLs |
+| Full-text search (chat, transcripts) | PostgreSQL full-text first, OpenSearch later | Avoid a new system until search is a real need |
+| Call quality analytics | PostgreSQL first, ClickHouse or TimescaleDB later | Time-series volume grows with usage |
+
+**ORM:** Prisma for schema, migrations and typed queries. Raw SQL is allowed for hot paths and reports.
+
+**Core entities (initial)**
+
+```
+Organization ─┬─ User (role)
+              ├─ Meeting ─┬─ MeetingParticipant
+              │           ├─ Message
+              │           ├─ Recording
+              │           ├─ Transcript
+              │           ├─ Note
+              │           └─ Goal
+              └─ AuditLog
+```
+
+Every tenant table carries `organization_id`. Add it from day one, because retrofitting multi-tenancy is painful.
+
+### 4.5 Authentication and authorization
+
+- **Provider:** use a managed or proven identity provider (Clerk, Auth0 or Keycloak) rather than building credential storage ourselves.
+- **Sessions:** short-lived JWT access tokens, refresh tokens, HTTP-only secure cookies for the web app.
+- **Authorization:** role-based (patient or participant, host or professional, org admin), checked in NestJS guards and again when issuing media tokens.
+- **Media access:** the join endpoint verifies invite, passcode, waiting-room approval and role, then returns a LiveKit token that expires in minutes and is limited to one room.
+- **MFA and SSO (SAML/OIDC):** enabled through the provider for organizations that need it.
+
+### 4.6 Infrastructure and delivery
+
+| Concern | Choice |
+|---|---|
+| Containers | Docker |
+| Orchestration | Kubernetes with separate node pools for API, workers and (if self-hosted) media |
+| Infrastructure as code | Terraform |
+| Cloud | AWS, GCP or Azure. Bare-metal hosts can be much cheaper for media bandwidth |
+| Managed data | Managed PostgreSQL and Redis |
+| Edge | CDN and WAF (Cloudflare or cloud-native), TLS everywhere |
+| CI/CD | GitHub Actions: lint, type-check, test, build images, deploy to staging, manual promotion to production |
+| Environments | `local`, `staging`, `production`, each with its own LiveKit project and keys |
+| Secrets | Cloud secret manager. No secrets in the repository or images |
+
+**Regional note:** if most users are in India, place the API and database in a nearby region (for example Mumbai) and use media clusters close to users. Cross-region media latency is the most visible quality problem.
+
+### 4.7 Observability
+
+- **Logs:** Pino JSON logs shipped to a central store
+- **Metrics:** Prometheus and Grafana (request rate, latency, queue depth, active rooms, participants)
+- **Tracing:** OpenTelemetry across API, gateway and workers
+- **Errors:** Sentry for web and backend
+- **Call quality:** collect WebRTC `getStats()` (packet loss, jitter, RTT, bitrate) per participant and store it with the meeting. This is how we answer "the call was bad"
+- **Alerts:** error rate, p95 latency, queue backlog, webhook failures, media node CPU and bandwidth
+
+### 4.8 Testing
+
+| Level | Tools | Scope |
+|---|---|---|
+| Unit | Jest or Vitest | Services, guards, utilities |
+| Integration | Jest + Supertest + Testcontainers (Postgres, Redis) | Controllers with a real database |
+| End to end | Playwright with fake media devices | Sign in, create meeting, join, chat, leave |
+| Load | LiveKit load-test CLI, k6 | Concurrent rooms and participants, API throughput |
+| Accessibility | axe in Playwright | Core screens |
+
+### 4.9 AI and extras (later phases)
+
+| Feature | Approach |
+|---|---|
+| Live captions and transcripts | Deepgram, AssemblyAI or self-hosted Whisper, fed from LiveKit audio tracks |
+| Session summaries | LLM call over the stored transcript, run as a background job |
+| Background blur | MediaPipe or TensorFlow.js segmentation in the browser |
+| Noise suppression | RNNoise or Krisp |
+
+AI features run as separate workers (Python is acceptable here) and are never in the call's critical path.
+
+## 5. Architecture decisions
+
+Each record lists the decision, the reasoning, what we rejected, and the trigger to reconsider.
+
+### ADR-001: Use WebRTC with an SFU
+
+- **Decision:** All meeting media goes through a Selective Forwarding Unit.
+- **Why:** Peer-to-peer mesh breaks beyond about four participants. An MCU mixes streams on the server, which is CPU-heavy and expensive. An SFU forwards streams without decoding, and with simulcast it adapts to each viewer.
+- **Rejected:** Mesh, MCU.
+- **Revisit when:** We need server-side mixed layouts as a primary feature. Recording composites are handled by egress, not an MCU.
+
+### ADR-002: Use LiveKit instead of building or choosing another media server
+
+- **Decision:** LiveKit, starting on LiveKit Cloud, self-hosting later.
+- **Why:** Open source, written in Go, ships SDKs for web, iOS, Android, Flutter and React Native, and includes TURN, egress, SIP and agents. A custom SFU is a multi-year effort.
+- **Rejected:** mediasoup (more control, much more to build), Jitsi and Janus (older architecture, harder to extend), managed APIs such as Agora, Twilio, Daily and Vonage (fast start, costs rise quickly with scale and we lose control).
+- **Revisit when:** Cloud bandwidth costs exceed the cost of running our own clusters, which is the trigger to self-host. The application code does not change, only the endpoint and keys.
+
+### ADR-003: NestJS modular monolith for the backend
+
+- **Decision:** One NestJS codebase with strict module boundaries, deployed as a few processes (REST API, WebSocket gateway, workers).
+- **Why:** The backend is mostly auth, CRUD, tokens, webhooks and chat, so performance is not the deciding factor. NestJS gives structure, built-in WebSocket support and shared TypeScript types with the frontend. It fits an 8-week MVP and a wide hiring pool.
+- **Rejected:** Go (better raw concurrency, more boilerplate, slower initial development), Java or Kotlin (heavier iteration), Python (better as a companion for AI work), Elixir (small talent pool).
+- **Revisit when:** A module has a measured bottleneck, such as presence or signaling at very high connection counts. Extract it as a small service, possibly in Go, behind the message bus.
+
+### ADR-004: Fastify as the HTTP adapter
+
+- **Decision:** Use `@nestjs/platform-fastify`.
+- **Why:** Higher throughput than Express with no change to application code.
+- **Rejected:** Express adapter (more middleware ecosystem, slower).
+- **Revisit when:** A required library only works with Express middleware.
+
+### ADR-005: PostgreSQL with Prisma
+
+- **Decision:** PostgreSQL is the system of record. Prisma manages schema and migrations.
+- **Why:** Our data is relational (users, orgs, meetings, participants) and needs transactions. Prisma gives typed queries and easy migrations.
+- **Rejected:** MongoDB as the main store (weaker relational integrity for this domain), TypeORM (less type-safe), Drizzle (valid alternative, lighter and closer to SQL).
+- **Revisit when:** Prisma limits a performance-critical query. Use raw SQL for that path, or move to Drizzle if the pattern repeats.
+
+### ADR-005b: Chat messages start in PostgreSQL
+
+- **Decision:** Store chat in a partitioned `messages` table in PostgreSQL.
+- **Why:** One fewer system to run. Postgres handles substantial write volume when indexed by `(meeting_id, created_at)` and partitioned by month.
+- **Rejected:** Cassandra or ScyllaDB on day one (operational cost without need).
+- **Revisit when:** Message volume causes write contention or storage cost becomes a problem. Then migrate to ScyllaDB or similar behind the same chat service interface.
+
+### ADR-006: Redis for ephemeral state and BullMQ for jobs
+
+- **Decision:** Redis holds presence, waiting-room state, rate limits, WebSocket pub/sub and job queues.
+- **Why:** One tool covers several needs, and BullMQ is simple to operate for background work.
+- **Rejected:** Kafka or RabbitMQ as the first queue (more infrastructure than the MVP needs).
+- **Revisit when:** We need durable, replayable event streams across many services. Then introduce NATS or Kafka for domain events.
+
+### ADR-007: Next.js for the web client
+
+- **Decision:** Next.js with the App Router and TypeScript.
+- **Why:** Good routing, server rendering for public pages, strong ecosystem, and first-class LiveKit React support.
+- **Rejected:** Plain Vite SPA (fine for the call screen, weaker for SEO and public pages), Angular or Vue (smaller LiveKit component support).
+- **Revisit when:** Server rendering adds complexity without benefit and the product is entirely behind login.
+
+### ADR-008: Tailwind and shadcn/ui, with a custom video UI
+
+- **Decision:** Tailwind tokens mapped from `DESIGN.md`, shadcn/ui primitives, custom components for video tiles and controls.
+- **Why:** The design is highly custom (glass, gradients, pill controls). Prebuilt kits would be fought rather than used. shadcn gives accessible primitives that we own.
+- **Rejected:** Heavy component libraries such as MUI or Ant Design, and LiveKit's prebuilt `VideoConference` component for the main screen.
+- **Revisit when:** The design system grows and needs a published package shared across apps.
+
+### ADR-009: Managed identity provider
+
+- **Decision:** Use Clerk, Auth0 or Keycloak rather than custom credential handling.
+- **Why:** Password storage, MFA, SSO and account recovery are security-critical and easy to get wrong.
+- **Rejected:** Building auth in-house with Passport only.
+- **Revisit when:** Per-user pricing becomes a cost issue. Keycloak (self-hosted) is the exit path.
+
+### ADR-010: Server-issued, short-lived, room-scoped media tokens
+
+- **Decision:** The API issues LiveKit tokens (TTL of minutes) after checking permission. Host abilities (mute, remove, record) are grants or server-side API calls.
+- **Why:** Keeps access control in our code and lets us revoke or limit access per meeting.
+- **Rejected:** Long-lived tokens or letting clients connect with static keys.
+- **Revisit when:** Never for the principle. TTL and grants may change with features.
+
+### ADR-011: Multi-tenancy by `organization_id`
+
+- **Decision:** Shared database, shared schema, `organization_id` on every tenant row, enforced in the data access layer and with PostgreSQL row-level security where practical.
+- **Why:** Simple to operate and cheap. Enterprise customers can be moved to a dedicated database later if needed.
+- **Rejected:** Database per tenant at the start.
+- **Revisit when:** A customer requires data isolation or residency that a shared schema cannot meet.
+
+### ADR-012: End-to-end encryption is optional, not default
+
+- **Decision:** Media is encrypted in transit by default (DTLS-SRTP). E2EE (Insertable Streams or SFrame) is an opt-in mode for specific meetings.
+- **Why:** E2EE disables server-side recording, transcription and captions, which are core features of this product.
+- **Rejected:** E2EE as the default.
+- **Revisit when:** A customer segment requires it and accepts the trade-off.
+
+### ADR-013: Control plane and media plane deploy separately
+
+- **Decision:** API, gateway and workers run on standard Kubernetes. Media servers run on dedicated nodes with public networking.
+- **Why:** Media needs UDP port ranges and public IPs, and scales on bandwidth rather than requests.
+- **Rejected:** Putting media behind the HTTP ingress.
+- **Revisit when:** Using LiveKit Cloud, where this is handled for us.
+
+## 6. API design
+
+### 6.1 REST (control plane)
+
+| Method and path | Purpose |
+|---|---|
+| `POST /auth/session` | Exchange provider token for an app session |
+| `GET /me` | Current user and organization |
+| `POST /meetings` | Create or schedule a consultation |
+| `GET /meetings` | List upcoming and past meetings |
+| `GET /meetings/:id` | Meeting details |
+| `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
+| `POST /meetings/:id/admit` | Host admits a waiting participant |
+| `POST /meetings/:id/end` | Host ends the meeting for everyone |
+| `GET /meetings/:id/messages` | Chat history (cursor pagination) |
+| `POST /meetings/:id/recording` | Start or stop recording |
+| `GET /recordings/:id/playback` | Signed playback URL |
+| `GET/POST /meetings/:id/notes` | Session notes |
+| `GET/POST /meetings/:id/goals` | Goal tracker items |
+| `GET /meetings/:id/transcript` | Transcript |
+| `POST /webhooks/livekit` | Signed LiveKit webhooks (internal only) |
+
+The OpenAPI spec is generated from the code, and the web client uses a typed client generated from it.
+
+### 6.2 WebSocket events (chat and presence)
+
+| Event | Direction | Payload |
+|---|---|---|
+| `chat.send` | client to server | `{ meetingId, text, attachmentId? }` |
+| `chat.message` | server to client | Message with sender, timestamp, id |
+| `chat.read` | both | Read receipt for message ids |
+| `chat.typing` | both | Typing indicator |
+| `presence.update` | server to client | Participant joined, left, hand raised |
+| `meeting.event` | server to client | Recording started, host ended meeting, admitted |
+
+WebSocket connections authenticate with the same session token and join rooms keyed by meeting id. Messages are validated, rate limited and persisted before fan-out.
+
+### 6.3 Webhooks from LiveKit
+
+| LiveKit event | Our action |
+|---|---|
+| `participant_joined` and `participant_left` | Update participants and meeting history |
+| `room_finished` | Close the meeting record, compute duration |
+| `egress_ended` | Save the recording file path, notify the host |
+| `track_published` | Optional analytics |
+
+Webhook signatures are verified. Handlers are idempotent, because webhooks can be redelivered.
+
+## 7. Repository and project structure
+
+A monorepo with pnpm workspaces and Turborepo, so web and API share types and schemas.
+
+```
+connecto/
+├── apps/
+│   ├── web/                 # Next.js client
+│   ├── api/                 # NestJS (REST + gateway + workers entrypoints)
+│   └── mobile/              # Flutter or React Native (later)
+├── packages/
+│   ├── shared/              # Zod schemas, DTO types, constants
+│   ├── ui/                  # Shared UI tokens and components (optional)
+│   └── config/              # ESLint, TypeScript, Tailwind presets
+├── infra/
+│   ├── terraform/
+│   ├── k8s/                 # Helm charts or manifests
+│   └── docker/              # Dockerfiles, docker-compose for local dev
+├── docs/
+│   ├── DESIGN.md
+│   └── TECH_STACK.md
+└── .github/workflows/
+```
+
+Backend module layout:
+
+```
+apps/api/src/
+├── main.ts
+├── app.module.ts
+├── common/        # guards, interceptors, filters, decorators
+├── config/
+├── prisma/
+└── modules/
+    ├── auth/  users/  organizations/  meetings/  livekit/
+    ├── chat/  recordings/  notifications/  notes/  goals/
+    ├── transcripts/  billing/  health/
+```
+
+## 8. Configuration
+
+Environment variables (validated at startup):
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection |
+| `REDIS_URL` | Redis connection |
+| `LIVEKIT_URL` | LiveKit server URL (client-facing) |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API |
+| `LIVEKIT_WEBHOOK_KEY` | Webhook verification |
+| `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
+| `CDN_BASE_URL` | Signed asset delivery |
+| `SMTP_*` or provider key | Email |
+| `SENTRY_DSN` | Error reporting |
+| `APP_BASE_URL` | Invite and join links |
+
+Local development runs through Docker Compose: PostgreSQL, Redis, MinIO (S3) and a local LiveKit server.
+
+## 9. Security and compliance
+
+**Baseline controls**
+
+- TLS everywhere, HSTS, secure cookies
+- Input validation on every endpoint, output encoding on the client
+- Rate limiting on auth, join and chat
+- Short-lived tokens, rotating refresh tokens
+- Least-privilege cloud roles, secrets in a manager
+- Dependency scanning and image scanning in CI
+- Audit log for sensitive actions (join, admit, remove, record, download)
+- Signed, expiring URLs for recordings and files
+- Backups with restore tests
+
+**If the product handles health information**
+
+The reference design is a video consultation for patients. If we handle personal health data, we need to plan for the regulations that apply to our users and regions, for example HIPAA (US), GDPR (EU) and India's Digital Personal Data Protection Act. Practical implications:
+
+- Data residency: choose regions deliberately, and document where recordings and transcripts live
+- Consent: explicit, logged consent before recording or transcription, and a visible recording indicator (see `DESIGN.md`)
+- Retention and deletion: configurable retention, deletion on request, and deletion that includes backups and derived data such as transcripts
+- Vendor agreements: any third party that touches the data (LiveKit Cloud, transcription providers, email, hosting) must be covered by suitable agreements
+- Access logging: who viewed which recording or note
+- Encryption at rest for databases and object storage
+
+This is an engineering view, not legal advice. Get legal review for compliance before launch.
+
+## 10. Performance and scaling
+
+### 10.1 Sizing guidance
+
+- A single tuned SFU node handles on the order of a few hundred to a couple thousand media streams, depending on hardware and bitrate. Load test with the LiveKit CLI before committing to numbers.
+- Bandwidth is the main recurring cost. Model it early: participants x bitrate x meeting hours.
+- Keep one-to-one consultations cheap: lower default resolution for small tiles, subscribe to lower simulcast layers, and pause video for off-screen tiles.
+
+### 10.2 Scaling triggers
+
+| Symptom | Response |
+|---|---|
+| API CPU or latency rises | Add API replicas (stateless) |
+| WebSocket connections saturate pods | Scale the gateway independently with the Redis adapter |
+| Chat writes slow PostgreSQL | Partition and index, then consider ScyllaDB |
+| Slow history or analytics queries | Read replica, then ClickHouse or TimescaleDB for metrics |
+| Users far from the SFU report lag | Regional SFU clusters with geo-routing |
+| LiveKit Cloud bill outgrows self-hosting | Self-host media clusters |
+| Webinars with hundreds or thousands of viewers | RTMP or HLS egress via CDN |
+| Search needs outgrow Postgres | Add OpenSearch |
+| A module blocks team velocity or scaling | Extract as a service behind the message bus |
+
+## 11. Phased roadmap
+
+| Phase | Scope | Stack additions |
+|---|---|---|
+| 1. Foundation (weeks 1 to 2) | Monorepo, Docker Compose, Prisma schema, auth, meetings API, token endpoint | NestJS, Fastify, Prisma, PostgreSQL, Redis |
+| 2. MVP (weeks 3 to 6) | Web client with the `DESIGN.md` layout, join flow, video grid, controls, chat, webhooks, meeting history | Next.js, Tailwind, LiveKit Cloud, WebSocket gateway |
+| 3. Product (weeks 7 to 12) | Scheduling, waiting room, recording, host controls, notes, goal tracker, transcriptions, notifications, mobile app | BullMQ workers, S3, egress, Flutter or React Native |
+| 4. Scale | Self-hosted multi-region media, admin analytics, SSO, SIP, webinar mode, optional E2EE, AI summaries | Kubernetes media pools, ClickHouse, OpenSearch, transcription workers |
+
+## 12. Risks and mitigations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Bandwidth cost grows faster than revenue | Margin pressure | Cost model early, simulcast, lower default quality, plan to self-host |
+| Poor call quality on restrictive networks | Failed consultations | TURN over TCP/TLS, pre-join device and network check, quality dashboard |
+| Compliance gaps with health data | Legal and trust risk | Early legal review, consent flows, audit logs, regional hosting |
+| Vendor lock-in to the media provider | Switching cost | LiveKit is open source and self-hostable |
+| Glassmorphism hurts performance on low-end devices | Janky UI | Limit blur to a few layers, solid fallback, test on mid-range phones |
+| Single-language team shortage | Delivery risk | Common stack (TypeScript), clear module boundaries |
+| Webhook loss or duplication | Wrong history or recording state | Idempotent handlers, signature checks, reconciliation job against LiveKit's API |
+
+## 13. Open questions
+
+1. Which identity provider: Clerk, Auth0 or self-hosted Keycloak?
+2. Target regions and data residency requirements?
+3. Expected scale at launch and in 12 months (concurrent meetings, participants per meeting)?
+4. Is recording on by default, or always opt-in by the host?
+5. Which transcription provider, and is on-device or self-hosted processing required for privacy?
+6. Mobile approach: Flutter or React Native?
+7. Is billing needed at launch (Stripe), or later?
+
+Answers to these may change ADR-009, ADR-011, ADR-012 and the phase 3 scope.
