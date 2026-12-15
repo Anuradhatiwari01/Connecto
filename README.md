@@ -99,10 +99,19 @@ Open `.env` and fill in every value. See [Environment variables](#environment-va
 ### 3. Start local services
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml up -d
+docker compose -f infra/docker/docker-compose.yml --env-file .env up -d
 ```
 
-This starts PostgreSQL, Redis, MinIO (S3-compatible storage) and a local LiveKit server.
+This starts PostgreSQL, Redis, an S3-compatible object store (RustFS, since MinIO no longer publishes community images) and a local LiveKit server. All ports bind to localhost only. Compose refuses to start if a required value is missing from `.env`.
+
+| Service | Local address |
+|---|---|
+| PostgreSQL | `localhost:5432` |
+| Redis | `localhost:6379` |
+| S3 API / console | `localhost:9000` / `localhost:9001` |
+| LiveKit | `ws://localhost:7880` (TCP 7881, UDP 7882 for media) |
+
+Stop with `docker compose -f infra/docker/docker-compose.yml --env-file .env down`. Add `-v` to also delete the data volumes.
 
 ### 4. Set up the database
 

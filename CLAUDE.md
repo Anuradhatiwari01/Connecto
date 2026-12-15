@@ -308,7 +308,7 @@ Use this loop for every issue.
 
 ```bash
 pnpm install                 # install dependencies
-docker compose -f infra/docker/docker-compose.yml up -d   # postgres, redis, minio, livekit
+docker compose -f infra/docker/docker-compose.yml --env-file .env up -d   # postgres, redis, s3 (rustfs), livekit
 pnpm --filter api prisma migrate dev                      # apply migrations
 pnpm dev                     # run web and api
 pnpm lint                    # lint all packages

@@ -426,7 +426,7 @@ Environment variables (validated at startup):
 | `SENTRY_DSN` | Error reporting |
 | `APP_BASE_URL` | Invite and join links |
 
-Local development runs through Docker Compose: PostgreSQL, Redis, MinIO (S3) and a local LiveKit server.
+Local development runs through Docker Compose: PostgreSQL, Redis, an S3-compatible store (RustFS, because MinIO no longer publishes community images) and a local LiveKit server.
 
 ## 9. Security and compliance
 
