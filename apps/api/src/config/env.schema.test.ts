@@ -9,6 +9,9 @@ const valid = {
   AUTH_ISSUER: 'https://idp.example.com/',
   AUTH_AUDIENCE: 'connecto-api',
   AUTH_JWKS_URL: 'https://idp.example.com/.well-known/jwks.json',
+  LIVEKIT_URL: 'wss://media.example.com',
+  LIVEKIT_API_KEY: 'api-key-id',
+  LIVEKIT_API_SECRET: 'a'.repeat(32),
 };
 
 function problemsFor(raw: Record<string, unknown>): string[] {
@@ -45,6 +48,9 @@ describe('validateEnv', () => {
     'AUTH_ISSUER',
     'AUTH_AUDIENCE',
     'AUTH_JWKS_URL',
+    'LIVEKIT_URL',
+    'LIVEKIT_API_KEY',
+    'LIVEKIT_API_SECRET',
   ])('fails fast and names %s when it is missing', (name) => {
     const rest = Object.entries(valid).filter(([key]) => key !== name);
     expect(problemsFor(Object.fromEntries(rest))).toEqual([`${name}: is required`]);
@@ -63,12 +69,39 @@ describe('validateEnv', () => {
     ]);
   });
 
+  it('defaults the media token lifetime to five minutes and bounds it', () => {
+    expect(validateEnv(valid).LIVEKIT_TOKEN_TTL_SECONDS).toBe(300);
+    expect(
+      validateEnv({ ...valid, LIVEKIT_TOKEN_TTL_SECONDS: '600' }).LIVEKIT_TOKEN_TTL_SECONDS,
+    ).toBe(600);
+    expect(problemsFor({ ...valid, LIVEKIT_TOKEN_TTL_SECONDS: '5' })).toHaveLength(1);
+    expect(problemsFor({ ...valid, LIVEKIT_TOKEN_TTL_SECONDS: '86400' })).toHaveLength(1);
+  });
+
+  it('refuses a LiveKit secret shorter than 32 characters, without echoing it', () => {
+    const short = 'short-secret-value';
+    const problems = problemsFor({ ...valid, LIVEKIT_API_SECRET: short });
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('LIVEKIT_API_SECRET');
+    expect(problems.join()).not.toContain(short);
+  });
+
+  it('requires a secure LiveKit URL in production only', () => {
+    const insecure = { ...valid, LIVEKIT_URL: 'ws://localhost:7880' };
+
+    expect(problemsFor(insecure)).toEqual([]);
+    expect(problemsFor({ ...insecure, NODE_ENV: 'production' })).toEqual([
+      'LIVEKIT_URL: must use wss or https in production',
+    ]);
+  });
+
   it('treats a blank value like a missing one', () => {
     expect(problemsFor({ ...valid, DATABASE_URL: '' })).toEqual(['DATABASE_URL: is required']);
   });
 
   it('reports every missing variable at once', () => {
-    expect(problemsFor({})).toHaveLength(6);
+    expect(problemsFor({})).toHaveLength(9);
   });
 
   it('rejects the wrong URL scheme', () => {

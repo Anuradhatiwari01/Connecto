@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { inject } from 'vitest';
 
 import { TEST_AUDIENCE, TEST_ISSUER } from './auth-fixtures';
@@ -13,3 +15,7 @@ process.env.AUTH_ISSUER = TEST_ISSUER;
 process.env.AUTH_AUDIENCE = TEST_AUDIENCE;
 // Never fetched: tests replace the key lookup with a local key set.
 process.env.AUTH_JWKS_URL = 'http://127.0.0.1:9/jwks';
+// Fresh random credentials per run, so no key or secret lives in the repository.
+process.env.LIVEKIT_URL = 'ws://127.0.0.1:9';
+process.env.LIVEKIT_API_KEY = `API${randomBytes(6).toString('hex')}`;
+process.env.LIVEKIT_API_SECRET = randomBytes(32).toString('hex');
