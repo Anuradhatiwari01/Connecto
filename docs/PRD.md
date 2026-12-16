@@ -328,7 +328,7 @@ Each phase ships behind feature flags where work is incomplete.
 
 ## 13. Open questions
 
-1. Which identity provider, and which social logins at launch?
+1. Which social logins at launch? (The identity provider is Keycloak, see ADR-009 in `docs/TECH_STACK.md`.)
 2. What regions must data stay in?
 3. Is recording on by default or always opt-in by the host?
 4. Maximum participants per meeting at launch beyond 12?

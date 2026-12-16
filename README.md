@@ -102,7 +102,7 @@ Open `.env` and fill in every value. See [Environment variables](#environment-va
 docker compose -f infra/docker/docker-compose.yml --env-file .env up -d
 ```
 
-This starts PostgreSQL, Redis, an S3-compatible object store (RustFS, since MinIO no longer publishes community images) and a local LiveKit server. All ports bind to localhost only. Compose refuses to start if a required value is missing from `.env`.
+This starts PostgreSQL, Redis, an S3-compatible object store (RustFS, since MinIO no longer publishes community images), a local LiveKit server and Keycloak (the identity provider). All ports bind to localhost only. Compose refuses to start if a required value is missing from `.env`.
 
 | Service | Local address |
 |---|---|
@@ -110,8 +110,28 @@ This starts PostgreSQL, Redis, an S3-compatible object store (RustFS, since MinI
 | Redis | `localhost:6379` |
 | S3 API / console | `localhost:9000` / `localhost:9001` |
 | LiveKit | `ws://localhost:7880` (TCP 7881, UDP 7882 for media) |
+| Keycloak | `http://localhost:8080` (admin console, realm `connecto`) |
 
 Use at least 3 characters for `S3_ACCESS_KEY` and at least 8 for `S3_SECRET_KEY`, or the S3 container refuses to start. Check that every service reports healthy with `docker compose -f infra/docker/docker-compose.yml --env-file .env ps`.
+
+#### Signing in locally
+
+Keycloak imports the `connecto` realm from `infra/docker/keycloak/connecto-realm.json` when its container is created: email and password sign-up with required email verification, a 12 character password policy, brute-force protection, a public `connecto-web` client (authorization code with PKCE) and a `connecto-dev-cli` client for scripts. Set `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD` in `.env`, and point the API at the realm:
+
+```
+AUTH_ISSUER=http://localhost:8080/realms/connecto
+AUTH_AUDIENCE=connecto-api
+AUTH_JWKS_URL=http://localhost:8080/realms/connecto/protocol/openid-connect/certs
+```
+
+To call the API without the web app, create a verified user and get a token (the password is random and never printed):
+
+```bash
+node --env-file=.env infra/docker/keycloak/dev-token.mjs alice@example.com "Alice Example"
+curl -H "Authorization: Bearer $(node --env-file=.env infra/docker/keycloak/dev-token.mjs alice@example.com)" http://localhost:4000/me
+```
+
+A new person has no organization yet: `GET /me` returns `user: null`, and `POST /organizations` creates one and makes them its admin. After that an admin can invite others with `POST /organizations/me/invitations`. Users and realm edits live in the container, so `docker compose down` resets them. The dev client and the development-mode database are for local use only. For production run Keycloak with `start`, its own PostgreSQL and HTTPS, delete `connecto-dev-cli`, and set the redirect URIs to the real web address.
 
 Stop with `docker compose -f infra/docker/docker-compose.yml --env-file .env down`. Add `-v` to also delete the data volumes.
 
@@ -155,8 +175,9 @@ All configuration comes from environment variables. The API validates them at st
 | `LIVEKIT_TOKEN_TTL_SECONDS` | Lifetime of media tokens in seconds. Default 300 |
 | `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for unfinished work (`true` or `false`). Default `false` |
 | `LIVEKIT_WEBHOOK_KEY` | Key used to verify LiveKit webhooks |
-| `AUTH_ISSUER` | Identity provider issuer URL |
-| `AUTH_AUDIENCE` | Expected token audience |
+| `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD` | Local Keycloak admin account (read by Compose and the dev token script). Pick your own values |
+| `AUTH_ISSUER` | Identity provider issuer URL, for Keycloak `<base>/realms/connecto` |
+| `AUTH_AUDIENCE` | Expected token audience. The realm adds `connecto-api` |
 | `AUTH_JWKS_URL` | Identity provider signing keys URL (https required in production) |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage settings |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Object storage credentials |

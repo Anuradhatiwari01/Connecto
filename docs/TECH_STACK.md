@@ -19,7 +19,7 @@ This document records what we build with, why we chose it, what we rejected, and
 | Primary database | PostgreSQL with Prisma ORM |
 | Cache, presence, queues | Redis, BullMQ |
 | Object storage | S3-compatible storage + CDN |
-| Auth | Managed provider (Clerk, Auth0 or Keycloak), JWT sessions |
+| Auth | Keycloak (self-hosted, OIDC), JWT sessions |
 | Mobile | Flutter or React Native (phase 3) |
 | Infrastructure | Docker, Kubernetes, Terraform |
 | CI/CD | GitHub Actions |
@@ -167,7 +167,7 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 
 ### 4.5 Authentication and authorization
 
-- **Provider:** use a managed or proven identity provider (Clerk, Auth0 or Keycloak) rather than building credential storage ourselves.
+- **Provider:** Keycloak (ADR-009), so we never build credential storage ourselves. The API only verifies standard OIDC tokens, so another provider could replace it by changing `AUTH_*` values.
 - **Sessions:** short-lived JWT access tokens, refresh tokens, HTTP-only secure cookies for the web app.
 - **Authorization:** role-based (patient or participant, host or professional, org admin), checked in NestJS guards and again when issuing media tokens.
 - **API verification:** a global guard requires a bearer token on every route unless it is marked `@Public()`. It checks signature (asymmetric algorithms only, keys from `AUTH_JWKS_URL`), issuer, audience and expiry, then loads the caller's account from our database to get their organization and role. The provider only needs to issue the standard claims (`sub`, `email`, `email_verified`, `name`), and a role change applies on the next request. An identity with no account yet can reach only routes marked `@AllowUnprovisioned()` (to create or join an organization); everything else answers 403. Refusals never say why. An unreachable key set answers 503, not 401.
@@ -288,12 +288,14 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Rejected:** Heavy component libraries such as MUI or Ant Design, and LiveKit's prebuilt `VideoConference` component for the main screen.
 - **Revisit when:** The design system grows and needs a published package shared across apps.
 
-### ADR-009: Managed identity provider
+### ADR-009: Keycloak as the identity provider
 
-- **Decision:** Use Clerk, Auth0 or Keycloak rather than custom credential handling.
-- **Why:** Password storage, MFA, SSO and account recovery are security-critical and easy to get wrong.
-- **Rejected:** Building auth in-house with Passport only.
-- **Revisit when:** Per-user pricing becomes a cost issue. Keycloak (self-hosted) is the exit path.
+- **Decision:** Use self-hosted Keycloak (OIDC) rather than custom credential handling.
+- **Why:** Password storage, MFA, SSO and account recovery are security-critical and easy to get wrong. Consultation data is sensitive, so keeping identities on infrastructure we control avoids sharing user data with a third party. Keycloak has no per-user pricing, supports MFA, SAML and OIDC SSO, social login and email verification, and runs in the local Docker Compose, so development and tests use real tokens.
+- **Rejected:** Building auth in-house with Passport only. Clerk and Auth0: hosted, priced per user, and they need an external account to even develop against.
+- **Cost:** we run and patch it ourselves. Production runs `start` (not `start-dev`) with its own PostgreSQL, TLS and an SMTP server for verification and reset emails.
+- **Portability:** the API depends only on standard claims (`sub`, `email`, `email_verified`, `name`) and the `aud` claim, so switching to a hosted provider later is configuration, not code.
+- **Revisit when:** running Keycloak costs more than a hosted provider would.
 
 ### ADR-010: Server-issued, short-lived, room-scoped media tokens
 
@@ -507,7 +509,7 @@ This is an engineering view, not legal advice. Get legal review for compliance b
 
 ## 13. Open questions
 
-1. Which identity provider: Clerk, Auth0 or self-hosted Keycloak?
+1. ~~Which identity provider?~~ Resolved: self-hosted Keycloak (ADR-009).
 2. Target regions and data residency requirements?
 3. Expected scale at launch and in 12 months (concurrent meetings, participants per meeting)?
 4. Is recording on by default, or always opt-in by the host?
