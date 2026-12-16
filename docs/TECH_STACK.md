@@ -170,6 +170,7 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 - **Provider:** use a managed or proven identity provider (Clerk, Auth0 or Keycloak) rather than building credential storage ourselves.
 - **Sessions:** short-lived JWT access tokens, refresh tokens, HTTP-only secure cookies for the web app.
 - **Authorization:** role-based (patient or participant, host or professional, org admin), checked in NestJS guards and again when issuing media tokens.
+- **API verification:** a global guard requires a bearer token on every route unless it is marked `@Public()`. It checks signature (asymmetric algorithms only, keys from `AUTH_JWKS_URL`), issuer, audience and expiry, then reads the organization id and role from configurable claims. The provider must be set up to emit those claims. Roles come from the token, so a role change applies when the current token expires. Refusals never say why. An unreachable key set answers 503, not 401.
 - **Media access:** the join endpoint verifies invite, passcode, waiting-room approval and role, then returns a LiveKit token that expires in minutes and is limited to one room.
 - **MFA and SSO (SAML/OIDC):** enabled through the provider for organizations that need it.
 
@@ -420,6 +421,7 @@ Environment variables (validated at startup):
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API |
 | `LIVEKIT_WEBHOOK_KEY` | Webhook verification |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
+| `AUTH_ORG_CLAIM`, `AUTH_ROLE_CLAIM` | Names of the token claims holding the organization id and role (defaults `org_id`, `role`) |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
 | `CDN_BASE_URL` | Signed asset delivery |
 | `SMTP_*` or provider key | Email |

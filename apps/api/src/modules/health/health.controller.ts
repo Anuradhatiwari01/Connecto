@@ -1,6 +1,8 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 
+import { Public } from '../auth';
 import { LivenessDto, ReadinessDto } from './dto/health.dto';
 import { HealthService } from './health.service';
 
@@ -9,6 +11,9 @@ interface StatusReply {
   code(statusCode: number): unknown;
 }
 
+// Orchestrator probes carry no token and run every few seconds from one address.
+@Public()
+@SkipThrottle()
 @ApiTags('health')
 @Controller('health')
 export class HealthController {

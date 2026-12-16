@@ -6,6 +6,9 @@ const valid = {
   APP_BASE_URL: 'http://localhost:3000',
   DATABASE_URL: 'postgresql://user:pw@localhost:5432/connecto',
   REDIS_URL: 'redis://localhost:6379',
+  AUTH_ISSUER: 'https://idp.example.com/',
+  AUTH_AUDIENCE: 'connecto-api',
+  AUTH_JWKS_URL: 'https://idp.example.com/.well-known/jwks.json',
 };
 
 function problemsFor(raw: Record<string, unknown>): string[] {
@@ -35,20 +38,37 @@ describe('validateEnv', () => {
     expect(validateEnv({ ...valid, API_PORT: '8080' }).API_PORT).toBe(8080);
   });
 
-  it.each(['APP_BASE_URL', 'DATABASE_URL', 'REDIS_URL'])(
-    'fails fast and names %s when it is missing',
-    (name) => {
-      const rest = Object.entries(valid).filter(([key]) => key !== name);
-      expect(problemsFor(Object.fromEntries(rest))).toEqual([`${name}: is required`]);
-    },
-  );
+  it.each([
+    'APP_BASE_URL',
+    'DATABASE_URL',
+    'REDIS_URL',
+    'AUTH_ISSUER',
+    'AUTH_AUDIENCE',
+    'AUTH_JWKS_URL',
+  ])('fails fast and names %s when it is missing', (name) => {
+    const rest = Object.entries(valid).filter(([key]) => key !== name);
+    expect(problemsFor(Object.fromEntries(rest))).toEqual([`${name}: is required`]);
+  });
+
+  it('defaults the organization and role claim names', () => {
+    expect(validateEnv(valid)).toMatchObject({ AUTH_ORG_CLAIM: 'org_id', AUTH_ROLE_CLAIM: 'role' });
+  });
+
+  it('requires an https key set URL in production only', () => {
+    const insecure = { ...valid, AUTH_JWKS_URL: 'http://idp.internal/jwks' };
+
+    expect(problemsFor(insecure)).toEqual([]);
+    expect(problemsFor({ ...insecure, NODE_ENV: 'production' })).toEqual([
+      'AUTH_JWKS_URL: must use https in production',
+    ]);
+  });
 
   it('treats a blank value like a missing one', () => {
     expect(problemsFor({ ...valid, DATABASE_URL: '' })).toEqual(['DATABASE_URL: is required']);
   });
 
   it('reports every missing variable at once', () => {
-    expect(problemsFor({})).toHaveLength(3);
+    expect(problemsFor({})).toHaveLength(6);
   });
 
   it('rejects the wrong URL scheme', () => {

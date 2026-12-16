@@ -6,15 +6,28 @@ const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'
  * Every environment variable the API reads. Add a variable here in the same
  * change that starts using it, so startup always fails fast on a missing value.
  */
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  API_HOST: z.string().min(1).default('127.0.0.1'),
-  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
-  APP_BASE_URL: z.url({ protocol: /^https?$/ }),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    API_HOST: z.string().min(1).default('127.0.0.1'),
+    LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+    APP_BASE_URL: z.url({ protocol: /^https?$/ }),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    // Identity provider. Compared as exact strings, so an issuer with a trailing slash stays as is.
+    AUTH_ISSUER: z.string().min(1),
+    AUTH_AUDIENCE: z.string().min(1),
+    AUTH_JWKS_URL: z.url({ protocol: /^https?$/ }),
+    // Names of the token claims that carry Connecto's organization id and the user's role.
+    // Configure the provider to emit them (custom claim, mapper or action).
+    AUTH_ORG_CLAIM: z.string().min(1).default('org_id'),
+    AUTH_ROLE_CLAIM: z.string().min(1).default('role'),
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_JWKS_URL.startsWith('https:'), {
+    path: ['AUTH_JWKS_URL'],
+    message: 'must use https in production',
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

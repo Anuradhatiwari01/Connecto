@@ -1,3 +1,5 @@
+import { STATUS_CODES } from 'node:http';
+
 import {
   type ArgumentsHost,
   Catch,
@@ -31,8 +33,12 @@ function toBody(exception: unknown): ApiErrorBody {
 
   const statusCode = exception.getStatus();
   const response = exception.getResponse();
+  // Exceptions built without a body, such as `new UnauthorizedException()`, carry no
+  // `error` label. Use the standard reason phrase so every status reads the same way.
   const error =
-    typeof response === 'object' && 'error' in response ? String(response.error) : exception.name;
+    typeof response === 'object' && 'error' in response
+      ? String(response.error)
+      : (STATUS_CODES[statusCode] ?? exception.name);
 
   // ValidationPipe reports one message per failed rule as an array.
   const rawMessage =
