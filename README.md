@@ -111,6 +111,8 @@ This starts PostgreSQL, Redis, an S3-compatible object store (RustFS, since MinI
 | S3 API / console | `localhost:9000` / `localhost:9001` |
 | LiveKit | `ws://localhost:7880` (TCP 7881, UDP 7882 for media) |
 
+Use at least 3 characters for `S3_ACCESS_KEY` and at least 8 for `S3_SECRET_KEY`, or the S3 container refuses to start. Check that every service reports healthy with `docker compose -f infra/docker/docker-compose.yml --env-file .env ps`.
+
 Stop with `docker compose -f infra/docker/docker-compose.yml --env-file .env down`. Add `-v` to also delete the data volumes.
 
 ### 4. Set up the database
