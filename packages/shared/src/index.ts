@@ -4,3 +4,5 @@ export const APP_NAME = 'Connecto';
 export const USER_ROLES = ['participant', 'host', 'org_admin'] as const;
 
 export type UserRole = (typeof USER_ROLES)[number];
+
+export type { ApiErrorBody, ApiErrorDetail } from './errors';
