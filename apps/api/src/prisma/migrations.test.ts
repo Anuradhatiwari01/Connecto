@@ -35,6 +35,7 @@ describe('migrations', () => {
     expect([...tables.keys()].sort()).toEqual([
       'meeting_participants',
       'meetings',
+      'messages',
       'organization_invitations',
       'organizations',
       'users',
@@ -65,5 +66,6 @@ describe('migrations', () => {
   it('keeps the join code unique and the invite identity check', () => {
     expect(sql).toContain('CREATE UNIQUE INDEX "meetings_join_code_key"');
     expect(sql).toContain('"meeting_participants_identity_check"');
+    expect(sql).toContain('"messages_body_check"');
   });
 });
