@@ -1,5 +1,10 @@
 import type { ArgumentsHost } from '@nestjs/common';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import type { Logger } from 'nestjs-pino';
 import { describe, expect, it, vi } from 'vitest';
@@ -36,6 +41,16 @@ describe('AllExceptionsFilter', () => {
       404,
     );
     expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new UnauthorizedException(), 'Unauthorized'],
+    [new ForbiddenException(), 'Forbidden'],
+  ])('labels a body-less %o with the standard reason phrase', (exception, label) => {
+    const { filter, host, reply } = setup();
+    filter.catch(exception, host);
+
+    expect(reply.mock.calls[0]?.[1]).toMatchObject({ error: label, message: label });
   });
 
   it('lists validation failures as details', () => {

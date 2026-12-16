@@ -47,12 +47,13 @@ describe('health endpoints (integration)', () => {
     let app: NestFastifyApplication;
 
     beforeAll(async () => {
-      app = await createTestApp((builder) =>
-        builder.overrideProvider(RedisService).useValue({
-          ping: () => Promise.reject(new Error('ECONNREFUSED')),
-          onModuleDestroy: () => Promise.resolve(),
-        }),
-      );
+      app = await createTestApp({
+        overrides: (builder) =>
+          builder.overrideProvider(RedisService).useValue({
+            ping: () => Promise.reject(new Error('ECONNREFUSED')),
+            onModuleDestroy: () => Promise.resolve(),
+          }),
+      });
     });
 
     afterAll(async () => {

@@ -12,6 +12,7 @@ export function setupOpenApi(app: NestFastifyApplication): void {
     .setTitle('Connecto API')
     .setDescription('Control plane for Connecto video consultations.')
     .setVersion('0.1.0')
+    .addBearerAuth()
     .build();
 
   SwaggerModule.setup(OPENAPI_PATH, app, SwaggerModule.createDocument(app, config));

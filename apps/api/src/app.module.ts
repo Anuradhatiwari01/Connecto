@@ -1,11 +1,30 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { AppLoggerModule } from './common/logging/logging.module';
 import { AppConfigModule } from './config';
+import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { PrismaModule } from './prisma';
 
 @Module({
-  imports: [AppConfigModule, AppLoggerModule, PrismaModule, HealthModule],
+  imports: [
+    AppConfigModule,
+    AppLoggerModule,
+    // Default ceiling per client IP. Sensitive routes (join, sign-in) tighten it with @Throttle().
+    // Counters live in memory, so with several API replicas each enforces its own limit.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    PrismaModule,
+    AuthModule,
+    HealthModule,
+  ],
+  providers: [
+    // Order matters: throttle first so unauthenticated floods are cheap, then
+    // authenticate, then check the role.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule {}
