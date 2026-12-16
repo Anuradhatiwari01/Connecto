@@ -9,11 +9,22 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { REQUEST_ID_HEADER, resolveRequestId } from './common/logging/request-id';
 import { setupOpenApi } from './common/openapi/setup-openapi';
 
+const WEBHOOK_BODY_LIMIT_BYTES = 256 * 1024;
+
 /** Fastify adapter that gives every request one id, returned in `x-request-id`. */
 export function createFastifyAdapter(): FastifyAdapter {
   const adapter = new FastifyAdapter({
     genReqId: (req: IncomingMessage) => resolveRequestId(req.headers[REQUEST_ID_HEADER]),
   });
+  // LiveKit posts JSON as application/webhook+json. The signature covers the exact bytes,
+  // so hand the controller the body as a string instead of parsing it.
+  adapter
+    .getInstance()
+    .addContentTypeParser(
+      'application/webhook+json',
+      { parseAs: 'string', bodyLimit: WEBHOOK_BODY_LIMIT_BYTES },
+      (_request, body, done) => done(null, body),
+    );
   adapter.getInstance().addHook('onSend', async (request, reply) => {
     reply.header(REQUEST_ID_HEADER, request.id);
   });
