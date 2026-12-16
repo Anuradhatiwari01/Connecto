@@ -169,6 +169,7 @@ describe('authentication and authorization (integration)', () => {
         email: 'newcomer@example.com',
         emailVerified: true,
         name: 'newcomer',
+        expiresAt: expect.any(String),
       });
     });
 

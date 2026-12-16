@@ -1,4 +1,10 @@
-import { ForbiddenException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Message } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
@@ -20,12 +26,20 @@ import {
  */
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+  private readonly subscribers = new Set<(message: MessageDto) => void>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: MeetingAccessService,
     private readonly users: UsersService,
     private readonly limiter: ChatRateLimiter,
   ) {}
+
+  /** Called with every saved message, however it was sent. Used to fan messages out live. */
+  onMessageSaved(subscriber: (message: MessageDto) => void): void {
+    this.subscribers.add(subscriber);
+  }
 
   /** Saves a message. The text must already be validated and trimmed. */
   async send(principal: Principal, meetingId: string, text: string): Promise<MessageDto> {
@@ -46,7 +60,22 @@ export class ChatService {
         body: text,
       },
     });
-    return toDto(message, new Map([[principal.userId, principal.name]]));
+    const dto = toDto(message, new Map([[principal.userId, principal.name]]));
+    this.notify(dto);
+    return dto;
+  }
+
+  /** The message is already saved, so a failing subscriber must not fail the send. */
+  private notify(message: MessageDto): void {
+    for (const subscriber of this.subscribers) {
+      try {
+        subscriber(message);
+      } catch (error) {
+        this.logger.error(
+          `A chat subscriber failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
+      }
+    }
   }
 
   /** The history, oldest first. Keyset pagination over (created at, id) so nothing is skipped or repeated. */

@@ -72,7 +72,7 @@ Edge (CDN, WAF, load balancer)          TURN / STUN
 | Client state | Zustand | Layout mode, open panels, device selection |
 | Server state | TanStack Query | Meetings, history, profile data with caching |
 | Forms and validation | React Hook Form + Zod | Zod schemas are shared with the backend |
-| Realtime chat client | Native WebSocket wrapper or Socket.IO client | Must match the gateway choice in 4.3 |
+| Realtime chat client | Socket.IO client | Matches the gateway (ADR-014) |
 | Testing | Vitest, Testing Library, Playwright | Playwright runs call flows with fake media devices |
 
 **Media features on the client**
@@ -326,6 +326,14 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Rejected:** Putting media behind the HTTP ingress.
 - **Revisit when:** Using LiveKit Cloud, where this is handled for us.
 
+### ADR-014: Socket.IO for real-time chat
+
+- **Decision:** Chat events use Socket.IO (`@nestjs/websockets` with the Socket.IO adapter and `@socket.io/redis-adapter`), served at `/ws` by the same API process.
+- **Why:** Rooms (one per meeting), acknowledgements (every event answers success or failure), automatic reconnection and a fallback transport are built in, and the Redis adapter carries messages between API instances. With plain WebSocket we would build all four ourselves.
+- **Rejected:** Plain `ws` (rooms, acknowledgements and cross-instance fan-out would be our code to maintain).
+- **Trade-offs:** Clients must use the Socket.IO client, not a bare WebSocket. Socket.IO starts with HTTP long polling and upgrades to WebSocket; clients should set `transports: ['websocket']` unless they are behind a proxy that blocks WebSocket.
+- **Revisit when:** Connection counts make a separate gateway deployment worthwhile (the module already isolates the gateway, so it can move).
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
@@ -358,14 +366,17 @@ The OpenAPI spec is generated from the code, and the web client uses a typed cli
 
 | Event | Direction | Payload |
 |---|---|---|
-| `chat.send` | client to server | `{ meetingId, text, attachmentId? }` |
-| `chat.message` | server to client | Message with sender, timestamp, id |
-| `chat.read` | both | Read receipt for message ids |
-| `chat.typing` | both | Typing indicator |
-| `presence.update` | server to client | Participant joined, left, hand raised |
-| `meeting.event` | server to client | Recording started, host ended meeting, admitted |
+| `meeting.join` | client to server | `{ meetingId }`. Acknowledged. Joins the meeting's room if the caller is the host or an admitted invitee |
+| `meeting.leave` | client to server | `{ meetingId }`. Acknowledged |
+| `chat.send` | client to server | `{ meetingId, text }`. Acknowledged with the saved message |
+| `chat.message` | server to client | Message with sender, timestamp, id. Sent to everyone in the room, whether it was sent over the socket or the REST endpoint |
+| `auth.expired` | server to client | The token ran out. The server disconnects; reconnect with a fresh token |
+| `chat.read` | both | Read receipt for message ids (later) |
+| `chat.typing` | both | Typing indicator (later) |
+| `presence.update` | server to client | Participant joined, left, hand raised (later) |
+| `meeting.event` | server to client | Recording started, host ended meeting, admitted (later) |
 
-WebSocket connections authenticate with the same session token and join rooms keyed by meeting id. Messages are validated, rate limited and persisted before fan-out.
+Connect to path `/ws` with the bearer token in the handshake (`auth: { token }` or an `Authorization` header). The token is verified once, the account is loaded, and the connection ends when the token expires. Every acknowledgement is `{ ok: true, data }` or `{ ok: false, error: { status, message } }`, with the same status codes as the REST endpoints. Messages are validated, rate limited (one limit shared with REST) and persisted before fan-out, and access is re-checked on every send. Redis pub/sub connects API instances, so a message sent through one reaches clients on any other.
 
 ### 6.3 Webhooks from LiveKit
 

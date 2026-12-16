@@ -82,9 +82,11 @@ function toIdentity(payload: JWTPayload): Identity {
   if (typeof sub !== 'string' || sub === '') {
     throw new InvalidTokenError('missing_subject');
   }
+  // `exp` is required by the verification options, so it is always a number here.
   const identity: Identity = {
     subject: sub,
     emailVerified: payload.email_verified === true,
+    expiresAt: new Date((payload.exp ?? 0) * 1000),
   };
   if (typeof email === 'string' && email.trim() !== '') {
     identity.email = email.trim().toLowerCase();

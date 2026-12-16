@@ -56,6 +56,7 @@ describe('JwtVerifierService', () => {
       email: 'host@example.com',
       emailVerified: true,
       name: 'Dr Host',
+      expiresAt: expect.any(Date),
     });
   });
 
@@ -63,6 +64,7 @@ describe('JwtVerifierService', () => {
     await expect(verifier.verify(await idp.sign())).resolves.toEqual({
       subject: 'idp|user-1',
       emailVerified: false,
+      expiresAt: expect.any(Date),
     });
   });
 
@@ -83,6 +85,7 @@ describe('JwtVerifierService', () => {
     await expect(verifier.verify(token)).resolves.toEqual({
       subject: 'idp|user-1',
       emailVerified: false,
+      expiresAt: expect.any(Date),
     });
   });
 
@@ -94,6 +97,14 @@ describe('JwtVerifierService', () => {
 
     expect(identity).not.toHaveProperty('organizationId');
     expect(identity).not.toHaveProperty('role');
+  });
+
+  it('reports when the token expires, to the second', async () => {
+    const before = Math.floor(Date.now() / 1000);
+    const { expiresAt } = await verifier.verify(await idp.sign({ expiresAt: '10m' }));
+
+    expect(Math.floor(expiresAt.getTime() / 1000) - before).toBeGreaterThanOrEqual(599);
+    expect(Math.floor(expiresAt.getTime() / 1000) - before).toBeLessThanOrEqual(601);
   });
 
   it('accepts ES256 tokens as well as RS256', async () => {
