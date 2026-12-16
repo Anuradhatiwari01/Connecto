@@ -23,10 +23,21 @@ export const envSchema = z
     // Configure the provider to emit them (custom claim, mapper or action).
     AUTH_ORG_CLAIM: z.string().min(1).default('org_id'),
     AUTH_ROLE_CLAIM: z.string().min(1).default('role'),
+    // LiveKit. The URL is also handed to browsers, so it must be reachable from them.
+    LIVEKIT_URL: z.url({ protocol: /^(wss?|https?)$/ }),
+    LIVEKIT_API_KEY: z.string().min(1),
+    // LiveKit signs tokens with this. Short secrets are brute-forceable offline from a captured token.
+    LIVEKIT_API_SECRET: z.string().min(32),
+    // Media tokens only need to live until the client has connected.
+    LIVEKIT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_JWKS_URL.startsWith('https:'), {
     path: ['AUTH_JWKS_URL'],
     message: 'must use https in production',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || /^(wss|https):/.test(env.LIVEKIT_URL), {
+    path: ['LIVEKIT_URL'],
+    message: 'must use wss or https in production',
   });
 
 export type Env = z.infer<typeof envSchema>;

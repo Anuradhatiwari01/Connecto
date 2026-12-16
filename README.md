@@ -151,7 +151,8 @@ All configuration comes from environment variables. The API validates them at st
 | `REDIS_URL` | Redis connection string |
 | `LIVEKIT_URL` | LiveKit server URL used by the client |
 | `LIVEKIT_API_KEY` | LiveKit API key (server side only) |
-| `LIVEKIT_API_SECRET` | LiveKit API secret (server side only) |
+| `LIVEKIT_API_SECRET` | LiveKit API secret (server side only, at least 32 characters) |
+| `LIVEKIT_TOKEN_TTL_SECONDS` | Lifetime of media tokens in seconds. Default 300 |
 | `LIVEKIT_WEBHOOK_KEY` | Key used to verify LiveKit webhooks |
 | `AUTH_ISSUER` | Identity provider issuer URL |
 | `AUTH_AUDIENCE` | Expected token audience |

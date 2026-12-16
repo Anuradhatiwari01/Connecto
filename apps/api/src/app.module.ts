@@ -6,6 +6,7 @@ import { AppLoggerModule } from './common/logging/logging.module';
 import { AppConfigModule } from './config';
 import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
 import { HealthModule } from './modules/health';
+import { LivekitModule } from './modules/livekit';
 import { MeetingsModule } from './modules/meetings';
 import { OrganizationsModule } from './modules/organizations';
 import { UsersModule } from './modules/users';
@@ -23,6 +24,7 @@ import { PrismaModule } from './prisma';
     HealthModule,
     OrganizationsModule,
     UsersModule,
+    LivekitModule,
     MeetingsModule,
   ],
   providers: [

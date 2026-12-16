@@ -418,7 +418,8 @@ Environment variables (validated at startup):
 | `DATABASE_URL` | PostgreSQL connection |
 | `REDIS_URL` | Redis connection |
 | `LIVEKIT_URL` | LiveKit server URL (client-facing) |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API (secret at least 32 characters) |
+| `LIVEKIT_TOKEN_TTL_SECONDS` | Media token lifetime, 30 to 3600 seconds, default 300 |
 | `LIVEKIT_WEBHOOK_KEY` | Webhook verification |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
 | `AUTH_ORG_CLAIM`, `AUTH_ROLE_CLAIM` | Names of the token claims holding the organization id and role (defaults `org_id`, `role`) |
