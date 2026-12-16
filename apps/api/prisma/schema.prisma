@@ -56,6 +56,7 @@ model Organization {
   meetings            Meeting[]
   meetingParticipants MeetingParticipant[]
   invitations         OrganizationInvitation[]
+  messages            Message[]
 
   @@map("organizations")
 }
@@ -77,6 +78,7 @@ model User {
   hostedMeetings      Meeting[]
   meetingParticipants MeetingParticipant[]
   sentInvitations     OrganizationInvitation[]
+  messages            Message[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -103,6 +105,7 @@ model Meeting {
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   host         User                 @relation(fields: [hostId], references: [id], onDelete: Restrict)
   participants MeetingParticipant[]
+  messages     Message[]
 
   @@index([organizationId, scheduledAt])
   @@index([organizationId, status])
@@ -163,4 +166,25 @@ model OrganizationInvitation {
   @@index([email])
   @@index([invitedById])
   @@map("organization_invitations")
+}
+
+/// One chat message in a meeting. Written once, never edited. The text is consultation data:
+/// it is never logged. Partitioning by month (ADR-005b) is deferred until volume needs it.
+model Message {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  meetingId      String   @map("meeting_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  /// 1 to 2000 characters, enforced by a check constraint as well as by validation.
+  body           String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([meetingId, createdAt, id])
+  @@index([organizationId])
+  @@index([senderId])
+  @@map("messages")
 }

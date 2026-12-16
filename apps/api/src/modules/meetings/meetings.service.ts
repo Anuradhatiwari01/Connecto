@@ -26,7 +26,7 @@ import type {
   MeetingSummaryDto,
 } from './dto/meeting.dto';
 import { generateJoinCode } from './join-code';
-import { type Viewer, viewerOf } from './viewer';
+import { type Viewer, viewerOf, visibleTo } from './viewer';
 
 /** A meeting stays "upcoming" for this long after its start time, so one in progress is not "past". */
 const UPCOMING_GRACE_MS = 4 * 60 * 60 * 1000;
@@ -273,18 +273,4 @@ export class MeetingsService {
       ),
     };
   }
-}
-
-/** Prisma filter for "the host, or someone invited by user id or email". */
-function visibleTo(user: Viewer): Prisma.MeetingWhereInput {
-  return {
-    OR: [
-      { hostId: user.id },
-      {
-        participants: {
-          some: { OR: [{ userId: user.id }, { inviteEmail: user.email }] },
-        },
-      },
-    ],
-  };
 }

@@ -25,6 +25,18 @@ export class UsersService {
     return this.prisma.user.findUnique({ where: { externalId: subject } });
   }
 
+  /** Display names for some members of an organization, by user id. Unknown ids are left out. */
+  async findNames(organizationId: string, ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const rows = await this.prisma.user.findMany({
+      where: { organizationId, id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    return new Map(rows.map((row) => [row.id, row.name]));
+  }
+
   findInOrganization(userId: string, organizationId: string): Promise<User | null> {
     return this.prisma.user.findFirst({ where: { id: userId, organizationId } });
   }

@@ -265,6 +265,7 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Decision:** Store chat in a partitioned `messages` table in PostgreSQL.
 - **Why:** One fewer system to run. Postgres handles substantial write volume when indexed by `(meeting_id, created_at)` and partitioned by month.
 - **Rejected:** Cassandra or ScyllaDB on day one (operational cost without need).
+- **Status:** the table starts unpartitioned with an index on `(meeting_id, created_at, id)`. Monthly partitioning is deferred until volume needs it, because Prisma does not model partitioned tables and the change is additive later.
 - **Revisit when:** Message volume causes write contention or storage cost becomes a problem. Then migrate to ScyllaDB or similar behind the same chat service interface.
 
 ### ADR-006: Redis for ephemeral state and BullMQ for jobs
@@ -342,7 +343,8 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
 | `POST /meetings/:id/admit` | Host admits a waiting participant |
 | `POST /meetings/:id/end` | Host ends the meeting for everyone |
-| `GET /meetings/:id/messages` | Chat history (cursor pagination) |
+| `POST /meetings/:id/messages` | Send a chat message (1 to 2000 characters, 30 a minute per person) |
+| `GET /meetings/:id/messages` | Chat history, oldest first (cursor pagination) |
 | `POST /meetings/:id/recording` | Start or stop recording |
 | `GET /recordings/:id/playback` | Signed playback URL |
 | `GET/POST /meetings/:id/notes` | Session notes |
