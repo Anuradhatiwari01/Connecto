@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   ServiceUnavailableException,
   UnauthorizedException,
   type ExecutionContext,
@@ -7,22 +8,49 @@ import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthGuard } from './auth.guard';
+import { ALLOW_UNPROVISIONED_KEY } from './decorators/allow-unprovisioned.decorator';
 import { IS_PUBLIC_KEY } from './decorators/public.decorator';
+import type { Identity } from './identity';
 import {
   InvalidTokenError,
   type JwtVerifierService,
   VerifierUnavailableError,
 } from './jwt-verifier.service';
 import type { AuthenticatedRequest, Principal } from './principal';
+import type { PrincipalResolver } from './principal-resolver';
 
-const principal: Principal = { subject: 's', organizationId: 'o', role: 'host' };
+const identity: Identity = { subject: 's', email: 'u@example.com', emailVerified: true };
+const principal: Principal = {
+  userId: 'u1',
+  subject: 's',
+  organizationId: 'o',
+  role: 'host',
+  email: 'u@example.com',
+  name: 'U',
+};
 
-function setup(options: { isPublic?: boolean; verify?: () => Promise<Principal> } = {}) {
-  const verify = vi.fn(options.verify ?? (() => Promise.resolve(principal)));
-  const reflector = {
-    getAllAndOverride: (key: string) => (key === IS_PUBLIC_KEY ? options.isPublic : undefined),
-  } as unknown as Reflector;
-  const guard = new AuthGuard(reflector, { verify } as unknown as JwtVerifierService);
+function setup(
+  options: {
+    isPublic?: boolean;
+    allowUnprovisioned?: boolean;
+    verify?: () => Promise<Identity>;
+    principal?: Principal | null;
+  } = {},
+) {
+  const verify = vi.fn(options.verify ?? (() => Promise.resolve(identity)));
+  const resolve = vi.fn(() =>
+    Promise.resolve(options.principal === undefined ? principal : options.principal),
+  );
+  const metadata: Record<string, unknown> = {
+    [IS_PUBLIC_KEY]: options.isPublic,
+    [ALLOW_UNPROVISIONED_KEY]: options.allowUnprovisioned,
+  };
+  const reflector = { getAllAndOverride: (key: string) => metadata[key] } as unknown as Reflector;
+  const guard = new AuthGuard(
+    reflector,
+    { verify } as unknown as JwtVerifierService,
+    { resolve } as PrincipalResolver,
+  );
 
   const run = (authorization?: string | string[]) => {
     const request: AuthenticatedRequest = { headers: { authorization } };
@@ -33,23 +61,26 @@ function setup(options: { isPublic?: boolean; verify?: () => Promise<Principal> 
     } as unknown as ExecutionContext;
     return { request, result: guard.canActivate(context) };
   };
-  return { verify, run };
+  return { verify, resolve, run };
 }
 
 describe('AuthGuard', () => {
   it('skips verification on a public route', async () => {
-    const { run, verify } = setup({ isPublic: true });
+    const { run, verify, resolve } = setup({ isPublic: true });
 
     await expect(run().result).resolves.toBe(true);
     expect(verify).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('attaches the principal for a valid bearer token, whatever the scheme casing', async () => {
-    const { run, verify } = setup();
+  it('attaches the identity and the principal for a valid bearer token, whatever the scheme casing', async () => {
+    const { run, verify, resolve } = setup();
     const { request, result } = run('bearer abc.def.ghi');
 
     await expect(result).resolves.toBe(true);
     expect(verify).toHaveBeenCalledWith('abc.def.ghi');
+    expect(resolve).toHaveBeenCalledWith(identity);
+    expect(request.identity).toEqual(identity);
     expect(request.principal).toEqual(principal);
   });
 
@@ -68,14 +99,15 @@ describe('AuthGuard', () => {
     expect(verify).not.toHaveBeenCalled();
   });
 
-  it('answers 401 with a generic message when the token is invalid', async () => {
-    const { run } = setup({
+  it('answers 401 with a generic message when the token is invalid, and never looks up an account', async () => {
+    const { run, resolve } = setup({
       verify: () => Promise.reject(new InvalidTokenError('ERR_JWT_EXPIRED')),
     });
     const error = await run('Bearer x').result.catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(UnauthorizedException);
     expect(JSON.stringify((error as UnauthorizedException).getResponse())).not.toContain('EXPIRED');
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('answers 503, not 401, when the key set is unreachable', async () => {
@@ -88,5 +120,30 @@ describe('AuthGuard', () => {
     const { run } = setup({ verify: () => Promise.reject(new Error('bug')) });
 
     await expect(run('Bearer x').result).rejects.toThrow('bug');
+  });
+
+  describe('an identity with no account yet', () => {
+    it('answers 403 on an ordinary route', async () => {
+      const { run } = setup({ principal: null });
+
+      await expect(run('Bearer x').result).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('is let through on a route that allows it, with an identity but no principal', async () => {
+      const { run } = setup({ principal: null, allowUnprovisioned: true });
+      const { request, result } = run('Bearer x');
+
+      await expect(result).resolves.toBe(true);
+      expect(request.identity).toEqual(identity);
+      expect(request.principal).toBeUndefined();
+    });
+  });
+
+  it('still attaches the principal on a route that allows unprovisioned callers', async () => {
+    const { run } = setup({ allowUnprovisioned: true });
+    const { request, result } = run('Bearer x');
+
+    await expect(result).resolves.toBe(true);
+    expect(request.principal).toEqual(principal);
   });
 });

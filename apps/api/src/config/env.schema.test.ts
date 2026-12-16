@@ -56,10 +56,6 @@ describe('validateEnv', () => {
     expect(problemsFor(Object.fromEntries(rest))).toEqual([`${name}: is required`]);
   });
 
-  it('defaults the organization and role claim names', () => {
-    expect(validateEnv(valid)).toMatchObject({ AUTH_ORG_CLAIM: 'org_id', AUTH_ROLE_CLAIM: 'role' });
-  });
-
   it('requires an https key set URL in production only', () => {
     const insecure = { ...valid, AUTH_JWKS_URL: 'http://idp.internal/jwks' };
 

@@ -12,10 +12,10 @@ import type { AppEnv } from '../../config';
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
 import { LivekitTokenService } from '../livekit';
-import { UsersService } from '../users';
 import type { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
 import { normalizeJoinCode } from './join-code';
 import { verifyPasscode } from './passcode';
+import { viewerOf } from './viewer';
 
 /** Invitees may join this long before the scheduled start. The host may join at any time. */
 const EARLY_JOIN_MS = 15 * 60 * 1000;
@@ -34,7 +34,6 @@ export class MeetingJoinService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly users: UsersService,
     private readonly livekit: LivekitTokenService,
     config: ConfigService<AppEnv, true>,
   ) {
@@ -47,7 +46,7 @@ export class MeetingJoinService {
     rawCode: string,
     input: JoinMeetingDto,
   ): Promise<JoinMeetingResponseDto> {
-    const user = await this.users.findOrProvision(principal);
+    const user = viewerOf(principal);
 
     // 1. Who may know this meeting exists: the host and invitees of the caller's organization.
     const code = normalizeJoinCode(rawCode);

@@ -1,11 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, type Meeting, type MeetingParticipant, type User } from '@prisma/client';
+import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
 import type { AppEnv } from '../../config';
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
-import { UsersService } from '../users';
 import { decodeCursor, encodeCursor } from './cursor';
 import type { CreateMeetingDto } from './dto/create-meeting.dto';
 import {
@@ -20,6 +19,7 @@ import type {
   MeetingSummaryDto,
 } from './dto/meeting.dto';
 import { generateJoinCode } from './join-code';
+import { type Viewer, viewerOf } from './viewer';
 
 /** A meeting stays "upcoming" for this long after its start time, so one in progress is not "past". */
 const UPCOMING_GRACE_MS = 4 * 60 * 60 * 1000;
@@ -40,14 +40,13 @@ export class MeetingsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly users: UsersService,
     config: ConfigService<AppEnv, true>,
   ) {
     this.baseUrl = config.get('APP_BASE_URL', { infer: true }).replace(/\/+$/, '');
   }
 
   async create(principal: Principal, input: CreateMeetingDto): Promise<MeetingDto> {
-    const host = await this.users.findOrProvision(principal);
+    const host = viewerOf(principal);
     const scheduledAt = this.parseSchedule(input.scheduledAt);
     const invitees = [...new Set(input.invitees ?? [])].filter((email) => email !== host.email);
 
@@ -92,7 +91,7 @@ export class MeetingsService {
   }
 
   async list(principal: Principal, query: ListMeetingsQuery): Promise<MeetingListDto> {
-    const user = await this.users.findOrProvision(principal);
+    const user = viewerOf(principal);
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
 
@@ -118,7 +117,7 @@ export class MeetingsService {
   }
 
   async get(principal: Principal, id: string): Promise<MeetingDto> {
-    const user = await this.users.findOrProvision(principal);
+    const user = viewerOf(principal);
     const meeting = await this.prisma.meeting.findFirst({
       where: { id, organizationId: user.organizationId, ...visibleTo(user) },
       include: { participants: { orderBy: { createdAt: 'asc' } } },
@@ -135,7 +134,7 @@ export class MeetingsService {
    * skipped or repeated. Raw SQL because Prisma cannot order by COALESCE.
    */
   private findPage(
-    user: User,
+    user: Viewer,
     when: MeetingWhen | undefined,
     take: number,
     cursor: { startTime: Date; id: string } | undefined,
@@ -195,7 +194,7 @@ export class MeetingsService {
     return at;
   }
 
-  private toSummary(meeting: Meeting, viewer: User): MeetingSummaryDto {
+  private toSummary(meeting: Meeting, viewer: Viewer): MeetingSummaryDto {
     return {
       id: meeting.id,
       title: meeting.title,
@@ -208,7 +207,7 @@ export class MeetingsService {
     };
   }
 
-  private toDetail(meeting: MeetingWithParticipants, viewer: User): MeetingDto {
+  private toDetail(meeting: MeetingWithParticipants, viewer: Viewer): MeetingDto {
     const isHost = meeting.hostId === viewer.id;
     // Invitees should not learn who else was invited to a consultation.
     const visible = meeting.participants.filter(
@@ -224,7 +223,7 @@ export class MeetingsService {
 }
 
 /** Prisma filter for "the host, or someone invited by user id or email". */
-function visibleTo(user: User): Prisma.MeetingWhereInput {
+function visibleTo(user: Viewer): Prisma.MeetingWhereInput {
   return {
     OR: [
       { hostId: user.id },

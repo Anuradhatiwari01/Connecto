@@ -9,7 +9,6 @@ import {
 
 export const TEST_ISSUER = 'https://idp.test/';
 export const TEST_AUDIENCE = 'connecto-api';
-export const TEST_ORG_ID = '0192f6a0-0000-7000-8000-000000000001';
 export const TEST_KEY_ID = 'test-key';
 
 export interface SignOptions {
@@ -42,8 +41,6 @@ export async function createTestIdp(alg = 'RS256'): Promise<TestIdp> {
         sub: 'idp|user-1',
         iss: TEST_ISSUER,
         aud: TEST_AUDIENCE,
-        org_id: TEST_ORG_ID,
-        role: 'participant',
         ...claims,
       })
         .setProtectedHeader({ alg, kid: TEST_KEY_ID })

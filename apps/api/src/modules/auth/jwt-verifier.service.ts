@@ -1,10 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { USER_ROLES, type UserRole } from '@connecto/shared';
 import { errors, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 
 import type { AppEnv } from '../../config';
-import type { Principal } from './principal';
+import type { Identity } from './identity';
 
 export const JWKS_RESOLVER = Symbol('JWKS_RESOLVER');
 
@@ -21,7 +20,6 @@ const ALLOWED_ALGORITHMS = [
   'EdDSA',
 ];
 const CLOCK_TOLERANCE_SECONDS = 5;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The token is bad: wrong signature, expired, wrong audience, missing claims. Maps to 401. */
 export class InvalidTokenError extends Error {
@@ -43,8 +41,6 @@ export class VerifierUnavailableError extends Error {
 export class JwtVerifierService {
   private readonly issuer: string;
   private readonly audience: string;
-  private readonly orgClaim: string;
-  private readonly roleClaim: string;
 
   constructor(
     config: ConfigService<AppEnv, true>,
@@ -52,12 +48,10 @@ export class JwtVerifierService {
   ) {
     this.issuer = config.get('AUTH_ISSUER', { infer: true });
     this.audience = config.get('AUTH_AUDIENCE', { infer: true });
-    this.orgClaim = config.get('AUTH_ORG_CLAIM', { infer: true });
-    this.roleClaim = config.get('AUTH_ROLE_CLAIM', { infer: true });
   }
 
-  /** Verifies signature, issuer, audience and expiry, then reads the principal from the claims. */
-  async verify(token: string): Promise<Principal> {
+  /** Verifies signature, issuer, audience and expiry, then reads the identity from the claims. */
+  async verify(token: string): Promise<Identity> {
     let payload: JWTPayload;
     try {
       ({ payload } = await jwtVerify(token, this.keys, {
@@ -70,7 +64,7 @@ export class JwtVerifierService {
     } catch (error) {
       throw this.classify(error);
     }
-    return this.toPrincipal(payload);
+    return toIdentity(payload);
   }
 
   private classify(error: unknown): Error {
@@ -81,33 +75,22 @@ export class JwtVerifierService {
     }
     return new VerifierUnavailableError();
   }
-
-  private toPrincipal(payload: JWTPayload): Principal {
-    const { sub } = payload;
-    const organizationId = payload[this.orgClaim];
-    const role = payload[this.roleClaim];
-
-    if (typeof sub !== 'string' || sub === '') {
-      throw new InvalidTokenError('missing_subject');
-    }
-    if (typeof organizationId !== 'string' || !UUID.test(organizationId)) {
-      throw new InvalidTokenError('missing_or_invalid_organization');
-    }
-    if (typeof role !== 'string' || !isUserRole(role)) {
-      throw new InvalidTokenError('missing_or_invalid_role');
-    }
-
-    const principal: Principal = {
-      subject: sub,
-      organizationId: organizationId.toLowerCase(),
-      role,
-    };
-    if (typeof payload.email === 'string') principal.email = payload.email.toLowerCase();
-    if (typeof payload.name === 'string') principal.name = payload.name;
-    return principal;
-  }
 }
 
-function isUserRole(value: string): value is UserRole {
-  return (USER_ROLES as readonly string[]).includes(value);
+function toIdentity(payload: JWTPayload): Identity {
+  const { sub, email, name } = payload;
+  if (typeof sub !== 'string' || sub === '') {
+    throw new InvalidTokenError('missing_subject');
+  }
+  const identity: Identity = {
+    subject: sub,
+    emailVerified: payload.email_verified === true,
+  };
+  if (typeof email === 'string' && email.trim() !== '') {
+    identity.email = email.trim().toLowerCase();
+  }
+  if (typeof name === 'string' && name.trim() !== '') {
+    identity.name = name.trim();
+  }
+  return identity;
 }

@@ -105,7 +105,7 @@ describe('POST /meetings/:code/join (integration)', () => {
       const other = await h.prisma.organization.create({ data: { name: 'Other' } });
 
       await join(
-        await tokenFor('guest', 'participant', { org_id: other.id }),
+        await tokenFor('guest', 'participant', { orgId: other.id }),
         meeting.joinCode,
       ).expect(404);
     });

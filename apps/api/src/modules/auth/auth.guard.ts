@@ -2,18 +2,22 @@ import {
   type CanActivate,
   type ExecutionContext,
   Injectable,
+  ForbiddenException,
+  Inject,
   Logger,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { ALLOW_UNPROVISIONED_KEY } from './decorators/allow-unprovisioned.decorator';
 import { IS_PUBLIC_KEY } from './decorators/public.decorator';
 import {
   InvalidTokenError,
   JwtVerifierService,
   VerifierUnavailableError,
 } from './jwt-verifier.service';
+import { PRINCIPAL_RESOLVER, type PrincipalResolver } from './principal-resolver';
 import type { AuthenticatedRequest } from './principal';
 
 // Real tokens are well under 4 KB. Reject oversized input before any parsing.
@@ -22,7 +26,8 @@ const BEARER = /^Bearer ([^\s]+)$/i;
 
 /**
  * Registered globally: every route needs a valid bearer token unless it is
- * marked @Public(). Responses never say why a token was refused. The reason
+ * marked @Public(), and the token's owner must belong to an organization unless the
+ * route is marked @AllowUnprovisioned(). Responses never say why a token was refused. The reason
  * code goes to the debug log, never the token or its claims.
  */
 @Injectable()
@@ -32,6 +37,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly verifier: JwtVerifierService,
+    @Inject(PRINCIPAL_RESOLVER) private readonly resolver: PrincipalResolver,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,8 +56,7 @@ export class AuthGuard implements CanActivate {
     }
 
     try {
-      request.principal = await this.verifier.verify(token);
-      return true;
+      request.identity = await this.verifier.verify(token);
     } catch (error) {
       if (error instanceof InvalidTokenError) {
         this.logger.debug(`Token refused: ${error.reason}`);
@@ -63,6 +68,20 @@ export class AuthGuard implements CanActivate {
       }
       throw error;
     }
+
+    const principal = await this.resolver.resolve(request.identity);
+    if (principal) {
+      request.principal = principal;
+      return true;
+    }
+    const allowUnprovisioned = this.reflector.getAllAndOverride<boolean | undefined>(
+      ALLOW_UNPROVISIONED_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!allowUnprovisioned) {
+      throw new ForbiddenException('Create or join an organization first');
+    }
+    return true;
   }
 }
 

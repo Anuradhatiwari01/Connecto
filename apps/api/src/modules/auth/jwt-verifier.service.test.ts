@@ -10,7 +10,6 @@ import {
   createTestIdp,
   TEST_AUDIENCE,
   TEST_ISSUER,
-  TEST_ORG_ID,
   type TestIdp,
 } from '../../testing/auth-fixtures';
 import {
@@ -23,8 +22,6 @@ function configWith(overrides: Partial<Record<keyof AppEnv, string>> = {}) {
   const values: Record<string, string> = {
     AUTH_ISSUER: TEST_ISSUER,
     AUTH_AUDIENCE: TEST_AUDIENCE,
-    AUTH_ORG_CLAIM: 'org_id',
-    AUTH_ROLE_CLAIM: 'role',
     ...overrides,
   };
   return { get: (key: string) => values[key] } as unknown as ConfigService<AppEnv, true>;
@@ -49,18 +46,54 @@ describe('JwtVerifierService', () => {
     return (error as InvalidTokenError).reason;
   }
 
-  it('returns the principal for a valid token', async () => {
+  it('returns the identity for a valid token', async () => {
     const token = await idp.sign({
-      claims: { role: 'host', email: 'Host@Example.com', name: 'Dr Host' },
+      claims: { email: 'Host@Example.com', email_verified: true, name: ' Dr Host ' },
     });
 
     await expect(verifier.verify(token)).resolves.toEqual({
       subject: 'idp|user-1',
-      organizationId: TEST_ORG_ID,
-      role: 'host',
       email: 'host@example.com',
+      emailVerified: true,
       name: 'Dr Host',
     });
+  });
+
+  it('works with only a subject', async () => {
+    await expect(verifier.verify(await idp.sign())).resolves.toEqual({
+      subject: 'idp|user-1',
+      emailVerified: false,
+    });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['false', false],
+    ['the string "true"', 'true'],
+    ['1', 1],
+  ])('does not treat an email as verified when email_verified is %s', async (_label, value) => {
+    const token = await idp.sign({ claims: { email: 'a@example.com', email_verified: value } });
+
+    await expect(verifier.verify(token)).resolves.toMatchObject({ emailVerified: false });
+  });
+
+  it('ignores claims that are not strings or are blank', async () => {
+    const token = await idp.sign({ claims: { email: 42, name: '   ' } });
+
+    await expect(verifier.verify(token)).resolves.toEqual({
+      subject: 'idp|user-1',
+      emailVerified: false,
+    });
+  });
+
+  it('never reads an organization or role from the token', async () => {
+    const token = await idp.sign({
+      claims: { org_id: '0192f6a0-0000-7000-8000-000000000001', role: 'org_admin' },
+    });
+    const identity = await verifier.verify(token);
+
+    expect(identity).not.toHaveProperty('organizationId');
+    expect(identity).not.toHaveProperty('role');
   });
 
   it('accepts ES256 tokens as well as RS256', async () => {
@@ -68,30 +101,7 @@ describe('JwtVerifierService', () => {
     const esVerifier = new JwtVerifierService(configWith(), es.jwks);
 
     await expect(esVerifier.verify(await es.sign())).resolves.toMatchObject({
-      role: 'participant',
-    });
-  });
-
-  it('reads the claims named in config', async () => {
-    const custom = new JwtVerifierService(
-      configWith({
-        AUTH_ORG_CLAIM: 'https://connecto/org',
-        AUTH_ROLE_CLAIM: 'https://connecto/role',
-      }),
-      idp.jwks,
-    );
-    const token = await idp.sign({
-      claims: {
-        org_id: undefined,
-        role: undefined,
-        'https://connecto/org': TEST_ORG_ID,
-        'https://connecto/role': 'org_admin',
-      },
-    });
-
-    await expect(custom.verify(token)).resolves.toMatchObject({
-      organizationId: TEST_ORG_ID,
-      role: 'org_admin',
+      subject: 'idp|user-1',
     });
   });
 
@@ -129,8 +139,6 @@ describe('JwtVerifierService', () => {
       sub: 'x',
       iss: TEST_ISSUER,
       aud: TEST_AUDIENCE,
-      org_id: TEST_ORG_ID,
-      role: 'org_admin',
     })
       .setProtectedHeader({ alg: 'HS256', kid: 'test-key' })
       .setExpirationTime('5m')
@@ -145,8 +153,6 @@ describe('JwtVerifierService', () => {
       iss: TEST_ISSUER,
       aud: TEST_AUDIENCE,
       exp: Math.floor(Date.now() / 1000) + 300,
-      org_id: TEST_ORG_ID,
-      role: 'org_admin',
     })}.`;
 
     await expect(verifier.verify(unsigned)).rejects.toBeInstanceOf(InvalidTokenError);
@@ -159,18 +165,10 @@ describe('JwtVerifierService', () => {
     await expect(verifier.verify(token)).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
-  it.each([
-    ['subject', { sub: undefined }, 'missing_subject'],
-    ['organization', { org_id: undefined }, 'missing_or_invalid_organization'],
-    ['organization that is not a UUID', { org_id: 'acme' }, 'missing_or_invalid_organization'],
-    ['role', { role: undefined }, 'missing_or_invalid_role'],
-    ['role that does not exist', { role: 'superuser' }, 'missing_or_invalid_role'],
-    ['role of the wrong type', { role: ['host'] }, 'missing_or_invalid_role'],
-  ])('refuses a token with a missing or invalid %s', async (_name, claims, reason) => {
-    const error = await verifier.verify(await idp.sign({ claims })).catch((e: unknown) => e);
+  it('refuses a token with no subject', async () => {
+    const token = await idp.sign({ claims: { sub: undefined } });
 
-    expect(error).toBeInstanceOf(InvalidTokenError);
-    expect((error as InvalidTokenError).reason).toBe(reason);
+    expect(await refusalReason(token)).toBe('missing_subject');
   });
 
   describe('with a remote key set', () => {

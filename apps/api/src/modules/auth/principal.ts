@@ -1,19 +1,27 @@
 import type { UserRole } from '@connecto/shared';
 
-/** The verified caller. Built from token claims only, so it is as fresh as the token. */
+import type { Identity } from './identity';
+
+/**
+ * A caller who belongs to an organization. Built from the database, not the token, so a
+ * role change or removal applies on the very next request.
+ */
 export interface Principal {
-  /** The identity provider's stable user id (the token `sub`). Matches `users.external_id`. */
+  userId: string;
+  /** The identity provider's user id (the token `sub`). */
   subject: string;
-  /** Connecto's organization id. Every tenant query is scoped by it. */
+  /** Every tenant query is scoped by this. */
   organizationId: string;
   role: UserRole;
-  /** Present when the provider puts them in the token. Used to provision the user row. */
-  email?: string;
-  name?: string;
+  email: string;
+  name: string;
 }
 
 /** The part of the HTTP request the guards read and write. */
 export interface AuthenticatedRequest {
   headers: Record<string, string | string[] | undefined>;
+  /** Set for every authenticated request. */
+  identity?: Identity;
+  /** Set when the identity has an account. Absent for someone who has not joined an organization. */
   principal?: Principal;
 }
