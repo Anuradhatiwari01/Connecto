@@ -21,3 +21,20 @@ export function generateJoinCode(): string {
   }
   return groups.join('-');
 }
+
+const CODE_SYMBOLS = /^[a-z2-7]{16}$/;
+
+/**
+ * Turns what a person typed or pasted ("K3MQ X7DP-2wzn hb4a") into the stored form, or
+ * null if it cannot be a join code. Callers treat null like an unknown code.
+ */
+export function normalizeJoinCode(input: string): string | null {
+  if (input.length > 64) {
+    return null;
+  }
+  const compact = input.toLowerCase().replace(/[\s-]/g, '');
+  if (!CODE_SYMBOLS.test(compact)) {
+    return null;
+  }
+  return compact.match(/.{4}/g)?.join('-') ?? null;
+}

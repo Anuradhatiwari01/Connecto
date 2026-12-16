@@ -78,6 +78,17 @@ describe('validateEnv', () => {
     expect(problemsFor({ ...valid, LIVEKIT_TOKEN_TTL_SECONDS: '86400' })).toHaveLength(1);
   });
 
+  it('keeps unfinished features off unless they are switched on', () => {
+    expect(validateEnv(valid)).toMatchObject({
+      FEATURE_MEETING_PASSCODE: false,
+      FEATURE_WAITING_ROOM: false,
+    });
+    expect(
+      validateEnv({ ...valid, FEATURE_MEETING_PASSCODE: 'true', FEATURE_WAITING_ROOM: 'false' }),
+    ).toMatchObject({ FEATURE_MEETING_PASSCODE: true, FEATURE_WAITING_ROOM: false });
+    expect(problemsFor({ ...valid, FEATURE_WAITING_ROOM: 'maybe' })).toHaveLength(1);
+  });
+
   it('refuses a LiveKit secret shorter than 32 characters, without echoing it', () => {
     const short = 'short-secret-value';
     const problems = problemsFor({ ...valid, LIVEKIT_API_SECRET: short });

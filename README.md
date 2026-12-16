@@ -153,6 +153,7 @@ All configuration comes from environment variables. The API validates them at st
 | `LIVEKIT_API_KEY` | LiveKit API key (server side only) |
 | `LIVEKIT_API_SECRET` | LiveKit API secret (server side only, at least 32 characters) |
 | `LIVEKIT_TOKEN_TTL_SECONDS` | Lifetime of media tokens in seconds. Default 300 |
+| `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for unfinished work (`true` or `false`). Default `false` |
 | `LIVEKIT_WEBHOOK_KEY` | Key used to verify LiveKit webhooks |
 | `AUTH_ISSUER` | Identity provider issuer URL |
 | `AUTH_AUDIENCE` | Expected token audience |
