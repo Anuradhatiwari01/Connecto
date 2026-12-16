@@ -1,0 +1,135 @@
+// Data model for the control plane. Rules (CLAUDE.md section 8):
+// - Changes are additive: new columns are nullable or have defaults.
+// - Every tenant table carries organization_id, and every query filters on it.
+// - Every foreign key and common filter has an index.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Matches USER_ROLES in @connecto/shared.
+enum UserRole {
+  participant
+  host
+  org_admin
+
+  @@map("user_role")
+}
+
+enum MeetingStatus {
+  scheduled
+  live
+  ended
+  cancelled
+
+  @@map("meeting_status")
+}
+
+enum MeetingRole {
+  host
+  participant
+
+  @@map("meeting_role")
+}
+
+/// Waiting-room state. Null until the waiting room is enabled for a meeting (Phase 3).
+enum AdmissionStatus {
+  waiting
+  admitted
+  denied
+
+  @@map("admission_status")
+}
+
+model Organization {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users               User[]
+  meetings            Meeting[]
+  meetingParticipants MeetingParticipant[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// Subject claim from the identity provider. Stable across email changes.
+  externalId     String   @unique @map("external_id")
+  /// Stored lowercase.
+  email          String
+  name           String
+  timezone       String   @default("UTC")
+  role           UserRole @default(participant)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  hostedMeetings      Meeting[]
+  meetingParticipants MeetingParticipant[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@map("users")
+}
+
+model Meeting {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  hostId         String        @map("host_id") @db.Uuid
+  title          String
+  /// Unguessable code used in join links. Never derived from the id.
+  joinCode       String        @unique @map("join_code")
+  /// Null for an instant meeting.
+  scheduledAt    DateTime?     @map("scheduled_at") @db.Timestamptz(3)
+  status         MeetingStatus @default(scheduled)
+  startedAt      DateTime?     @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime?     @map("ended_at") @db.Timestamptz(3)
+  /// Passcode and waiting room are P1 (Phase 3). Columns exist now so that release adds no schema change.
+  passcodeHash   String?       @map("passcode_hash")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  host         User                 @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  participants MeetingParticipant[]
+
+  @@index([organizationId, scheduledAt])
+  @@index([organizationId, status])
+  @@index([hostId])
+  @@map("meetings")
+}
+
+model MeetingParticipant {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  meetingId       String           @map("meeting_id") @db.Uuid
+  /// Set once the invitee has an account. Null while only an email invite exists.
+  userId          String?          @map("user_id") @db.Uuid
+  /// Stored lowercase. A row needs a userId or an inviteEmail (enforced by a check constraint).
+  inviteEmail     String?          @map("invite_email")
+  role            MeetingRole      @default(participant)
+  admissionStatus AdmissionStatus? @map("admission_status")
+  joinedAt        DateTime?        @map("joined_at") @db.Timestamptz(3)
+  leftAt          DateTime?        @map("left_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, userId])
+  @@unique([meetingId, inviteEmail])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("meeting_participants")
+}
