@@ -20,6 +20,7 @@ describe('authentication and authorization (integration)', () => {
     idp = await createTestIdp();
     app = await createTestApp({
       controllers: [ProbeController],
+      rateLimit: true,
       overrides: (builder) => builder.overrideProvider(JWKS_RESOLVER).useValue(idp.jwks),
     });
   });

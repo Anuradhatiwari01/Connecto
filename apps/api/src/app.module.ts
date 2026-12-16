@@ -6,6 +6,7 @@ import { AppLoggerModule } from './common/logging/logging.module';
 import { AppConfigModule } from './config';
 import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
 import { HealthModule } from './modules/health';
+import { MeetingsModule } from './modules/meetings';
 import { OrganizationsModule } from './modules/organizations';
 import { UsersModule } from './modules/users';
 import { PrismaModule } from './prisma';
@@ -22,6 +23,7 @@ import { PrismaModule } from './prisma';
     HealthModule,
     OrganizationsModule,
     UsersModule,
+    MeetingsModule,
   ],
   providers: [
     // Order matters: throttle first so unauthenticated floods are cheap, then
