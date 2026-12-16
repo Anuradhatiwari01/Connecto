@@ -54,7 +54,11 @@ services:
       - '127.0.0.1:9001:9001'
     volumes:
       - s3-data:/data
-    # No healthcheck yet: not verified which probe tools this image ships.
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   livekit:
     image: livekit/livekit-server:v1.14.0
@@ -69,7 +73,11 @@ services:
       - '127.0.0.1:7882:7882/udp'
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
-    # No healthcheck yet: not verified which probe tools this image ships.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:7880/']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres-data:
