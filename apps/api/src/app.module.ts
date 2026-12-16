@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 
+import { HttpThrottlerGuard } from './common/throttling/http-throttler.guard';
 import { AppLoggerModule } from './common/logging/logging.module';
 import { AppConfigModule } from './config';
 import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
@@ -34,7 +35,7 @@ import { PrismaModule } from './prisma';
   providers: [
     // Order matters: throttle first so unauthenticated floods are cheap, then
     // authenticate, then check the role.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: HttpThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

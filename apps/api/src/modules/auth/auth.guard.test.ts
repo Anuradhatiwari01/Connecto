@@ -19,7 +19,12 @@ import {
 import type { AuthenticatedRequest, Principal } from './principal';
 import type { PrincipalResolver } from './principal-resolver';
 
-const identity: Identity = { subject: 's', email: 'u@example.com', emailVerified: true };
+const identity: Identity = {
+  subject: 's',
+  email: 'u@example.com',
+  emailVerified: true,
+  expiresAt: new Date(Date.now() + 300_000),
+};
 const principal: Principal = {
   userId: 'u1',
   subject: 's',
@@ -52,9 +57,10 @@ function setup(
     { resolve } as PrincipalResolver,
   );
 
-  const run = (authorization?: string | string[]) => {
+  const run = (authorization?: string | string[], type = 'http') => {
     const request: AuthenticatedRequest = { headers: { authorization } };
     const context = {
+      getType: () => type,
       getHandler: () => undefined,
       getClass: () => undefined,
       switchToHttp: () => ({ getRequest: () => request }),
@@ -65,6 +71,14 @@ function setup(
 }
 
 describe('AuthGuard', () => {
+  it('does nothing in a WebSocket context, which authenticates at the handshake', async () => {
+    const { run, verify, resolve } = setup();
+
+    await expect(run(undefined, 'ws').result).resolves.toBe(true);
+    expect(verify).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('skips verification on a public route', async () => {
     const { run, verify, resolve } = setup({ isPublic: true });
 

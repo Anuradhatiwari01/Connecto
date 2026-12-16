@@ -8,7 +8,12 @@ import { ROLES_KEY } from './decorators/roles.decorator';
 import type { Principal } from './principal';
 import { RolesGuard } from './roles.guard';
 
-function check(options: { roles?: UserRole[]; isPublic?: boolean; role?: UserRole | null }) {
+function check(options: {
+  roles?: UserRole[];
+  isPublic?: boolean;
+  role?: UserRole | null;
+  type?: string;
+}) {
   const metadata: Record<string, unknown> = {
     [ROLES_KEY]: options.roles,
     [IS_PUBLIC_KEY]: options.isPublic,
@@ -26,6 +31,7 @@ function check(options: { roles?: UserRole[]; isPublic?: boolean; role?: UserRol
           name: 'U',
         };
   const context = {
+    getType: () => options.type ?? 'http',
     getHandler: () => undefined,
     getClass: () => undefined,
     switchToHttp: () => ({ getRequest: () => ({ headers: {}, principal }) }),
@@ -34,6 +40,10 @@ function check(options: { roles?: UserRole[]; isPublic?: boolean; role?: UserRol
 }
 
 describe('RolesGuard', () => {
+  it('does nothing in a WebSocket context', () => {
+    expect(check({ roles: ['org_admin'], role: null, type: 'ws' })()).toBe(true);
+  });
+
   it('allows any authenticated user when no roles are required', () => {
     expect(check({ role: 'participant' })()).toBe(true);
     expect(check({ roles: [], role: 'participant' })()).toBe(true);

@@ -6,4 +6,6 @@ export interface Identity {
   email?: string;
   emailVerified: boolean;
   name?: string;
+  /** When the token stops being valid. Long-lived connections must end by then. */
+  expiresAt: Date;
 }

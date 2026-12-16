@@ -3,11 +3,14 @@ import type { IncomingMessage } from 'node:http';
 import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { REQUEST_ID_HEADER, resolveRequestId } from './common/logging/request-id';
 import { setupOpenApi } from './common/openapi/setup-openapi';
+import type { AppEnv } from './config';
+import { RedisIoAdapter } from './realtime';
 
 const WEBHOOK_BODY_LIMIT_BYTES = 256 * 1024;
 
@@ -45,6 +48,15 @@ export function configureApp(app: NestFastifyApplication): void {
       forbidNonWhitelisted: true,
       transform: true,
     }),
+  );
+  const config = app.get<ConfigService<AppEnv, true>>(ConfigService);
+  app.useWebSocketAdapter(
+    new RedisIoAdapter(
+      app,
+      config.get('REDIS_URL', { infer: true }),
+      config.get('APP_BASE_URL', { infer: true }),
+      logger,
+    ),
   );
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost), logger));
   setupOpenApi(app);

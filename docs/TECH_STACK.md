@@ -8,23 +8,23 @@ This document records what we build with, why we chose it, what we rejected, and
 
 ## 1. Summary
 
-| Layer | Choice |
-|---|---|
-| Web frontend | Next.js (React) + TypeScript |
-| Styling and UI | Tailwind CSS, shadcn/ui primitives, Lucide icons |
-| Client state | Zustand (UI state), TanStack Query (server state) |
-| Real-time media | WebRTC through **LiveKit** (SFU, TURN, egress) |
-| Backend | **NestJS** (TypeScript) on **Fastify**, modular monolith |
-| Realtime messaging | WebSocket gateway (NestJS) with Redis adapter |
-| Primary database | PostgreSQL with Prisma ORM |
-| Cache, presence, queues | Redis, BullMQ |
-| Object storage | S3-compatible storage + CDN |
-| Auth | Keycloak (self-hosted, OIDC), JWT sessions |
-| Mobile | Flutter or React Native (phase 3) |
-| Infrastructure | Docker, Kubernetes, Terraform |
-| CI/CD | GitHub Actions |
-| Observability | OpenTelemetry, Prometheus, Grafana, Sentry, Pino logs |
-| Testing | Vitest/Jest, Supertest, Playwright |
+| Layer                   | Choice                                                   |
+| ----------------------- | -------------------------------------------------------- |
+| Web frontend            | Next.js (React) + TypeScript                             |
+| Styling and UI          | Tailwind CSS, shadcn/ui primitives, Lucide icons         |
+| Client state            | Zustand (UI state), TanStack Query (server state)        |
+| Real-time media         | WebRTC through **LiveKit** (SFU, TURN, egress)           |
+| Backend                 | **NestJS** (TypeScript) on **Fastify**, modular monolith |
+| Realtime messaging      | WebSocket gateway (NestJS) with Redis adapter            |
+| Primary database        | PostgreSQL with Prisma ORM                               |
+| Cache, presence, queues | Redis, BullMQ                                            |
+| Object storage          | S3-compatible storage + CDN                              |
+| Auth                    | Keycloak (self-hosted, OIDC), JWT sessions               |
+| Mobile                  | Flutter or React Native (phase 3)                        |
+| Infrastructure          | Docker, Kubernetes, Terraform                            |
+| CI/CD                   | GitHub Actions                                           |
+| Observability           | OpenTelemetry, Prometheus, Grafana, Sentry, Pino logs    |
+| Testing                 | Vitest/Jest, Supertest, Playwright                       |
 
 ## 2. Guiding principles
 
@@ -62,18 +62,18 @@ Edge (CDN, WAF, load balancer)          TURN / STUN
 
 ### 4.1 Frontend
 
-| Concern | Choice | Notes |
-|---|---|---|
-| Framework | Next.js (App Router) + TypeScript | Server rendering for marketing and dashboard pages. The call screen is a client component |
-| Styling | Tailwind CSS with the tokens in `DESIGN.md` | Glass and gradient utilities defined once in `tokens.css` |
-| Components | shadcn/ui (Dialog, Tooltip, DropdownMenu, Sheet) | Restyled to the design system. We own the code |
-| Icons | Lucide React | Matches the icon map in `DESIGN.md` |
-| Video | `@livekit/components-react` hooks and `livekit-client` | Custom tiles and control bar for the purple design. We do not use the default prebuilt UI |
-| Client state | Zustand | Layout mode, open panels, device selection |
-| Server state | TanStack Query | Meetings, history, profile data with caching |
-| Forms and validation | React Hook Form + Zod | Zod schemas are shared with the backend |
-| Realtime chat client | Native WebSocket wrapper or Socket.IO client | Must match the gateway choice in 4.3 |
-| Testing | Vitest, Testing Library, Playwright | Playwright runs call flows with fake media devices |
+| Concern              | Choice                                                 | Notes                                                                                     |
+| -------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Framework            | Next.js (App Router) + TypeScript                      | Server rendering for marketing and dashboard pages. The call screen is a client component |
+| Styling              | Tailwind CSS with the tokens in `DESIGN.md`            | Glass and gradient utilities defined once in `tokens.css`                                 |
+| Components           | shadcn/ui (Dialog, Tooltip, DropdownMenu, Sheet)       | Restyled to the design system. We own the code                                            |
+| Icons                | Lucide React                                           | Matches the icon map in `DESIGN.md`                                                       |
+| Video                | `@livekit/components-react` hooks and `livekit-client` | Custom tiles and control bar for the purple design. We do not use the default prebuilt UI |
+| Client state         | Zustand                                                | Layout mode, open panels, device selection                                                |
+| Server state         | TanStack Query                                         | Meetings, history, profile data with caching                                              |
+| Forms and validation | React Hook Form + Zod                                  | Zod schemas are shared with the backend                                                   |
+| Realtime chat client | Socket.IO client                                       | Matches the gateway (ADR-014)                                                             |
+| Testing              | Vitest, Testing Library, Playwright                    | Playwright runs call flows with fake media devices                                        |
 
 **Media features on the client**
 
@@ -84,18 +84,18 @@ Edge (CDN, WAF, load balancer)          TURN / STUN
 
 ### 4.2 Real-time media (LiveKit)
 
-| Concern | Choice |
-|---|---|
-| Topology | SFU (Selective Forwarding Unit) |
+| Concern          | Choice                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Topology         | SFU (Selective Forwarding Unit)                                                               |
 | Adaptive quality | Simulcast and dynacast, so each viewer gets the layer that fits their bandwidth and tile size |
-| Audio codec | Opus |
-| Video codecs | VP8 and H.264 for compatibility, VP9 or AV1 where supported |
-| NAT traversal | STUN plus TURN (LiveKit built-in TURN, or coturn) |
-| Recording | LiveKit Egress (room composite to MP4, upload to S3) |
+| Audio codec      | Opus                                                                                          |
+| Video codecs     | VP8 and H.264 for compatibility, VP9 or AV1 where supported                                   |
+| NAT traversal    | STUN plus TURN (LiveKit built-in TURN, or coturn)                                             |
+| Recording        | LiveKit Egress (room composite to MP4, upload to S3)                                          |
 | Audio processing | Browser echo cancellation, noise suppression, automatic gain. Optional RNNoise or Krisp later |
-| Webinars | RTMP or HLS egress through a CDN (phase 4) |
-| Phone dial-in | LiveKit SIP (phase 4) |
-| Hosting | LiveKit Cloud first, then self-hosted regional clusters |
+| Webinars         | RTMP or HLS egress through a CDN (phase 4)                                                    |
+| Phone dial-in    | LiveKit SIP (phase 4)                                                                         |
+| Hosting          | LiveKit Cloud first, then self-hosted regional clusters                                       |
 
 **Network requirements when self-hosting**
 
@@ -105,48 +105,48 @@ Edge (CDN, WAF, load balancer)          TURN / STUN
 
 ### 4.3 Backend
 
-| Concern | Choice | Notes |
-|---|---|---|
-| Runtime and language | Node.js LTS, TypeScript (strict) | |
-| Framework | NestJS | Modules, dependency injection, guards, interceptors |
-| HTTP adapter | Fastify (`@nestjs/platform-fastify`) | Faster than Express, drop-in |
-| Validation | `class-validator` + `class-transformer` or Zod | DTO validation on every endpoint |
-| Config | `@nestjs/config` with schema validation | App refuses to start with missing config |
-| API docs | `@nestjs/swagger` (OpenAPI) | Generates the typed client used by the web app |
-| Realtime | `@nestjs/websockets` with Redis adapter | Chat, presence, in-meeting events |
-| Jobs | BullMQ | Emails, calendar invites, recording post-processing, cleanup |
-| Media SDK | `livekit-server-sdk` | Token creation, room control, webhook verification |
-| Rate limiting | `@nestjs/throttler` | Strict limits on auth and join endpoints |
-| Logging | Pino | Structured JSON with request and meeting IDs |
+| Concern              | Choice                                         | Notes                                                        |
+| -------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| Runtime and language | Node.js LTS, TypeScript (strict)               |                                                              |
+| Framework            | NestJS                                         | Modules, dependency injection, guards, interceptors          |
+| HTTP adapter         | Fastify (`@nestjs/platform-fastify`)           | Faster than Express, drop-in                                 |
+| Validation           | `class-validator` + `class-transformer` or Zod | DTO validation on every endpoint                             |
+| Config               | `@nestjs/config` with schema validation        | App refuses to start with missing config                     |
+| API docs             | `@nestjs/swagger` (OpenAPI)                    | Generates the typed client used by the web app               |
+| Realtime             | `@nestjs/websockets` with Redis adapter        | Chat, presence, in-meeting events                            |
+| Jobs                 | BullMQ                                         | Emails, calendar invites, recording post-processing, cleanup |
+| Media SDK            | `livekit-server-sdk`                           | Token creation, room control, webhook verification           |
+| Rate limiting        | `@nestjs/throttler`                            | Strict limits on auth and join endpoints                     |
+| Logging              | Pino                                           | Structured JSON with request and meeting IDs                 |
 
 **Backend modules**
 
-| Module | Responsibility |
-|---|---|
-| `auth` | Session verification, refresh, role guards, SSO later |
-| `users` | Profiles and settings |
-| `organizations` | Teams, roles, tenant data |
-| `meetings` | Create, schedule and join consultations, waiting room, host controls |
-| `livekit` | Token service, room service, webhook handler |
-| `chat` | Message persistence, history API, WebSocket gateway |
-| `recordings` | Egress jobs, storage metadata, signed playback URLs |
-| `notifications` | Email, push, calendar invites |
+| Module              | Responsibility                                                        |
+| ------------------- | --------------------------------------------------------------------- |
+| `auth`              | Session verification, refresh, role guards, SSO later                 |
+| `users`             | Profiles and settings                                                 |
+| `organizations`     | Teams, roles, tenant data                                             |
+| `meetings`          | Create, schedule and join consultations, waiting room, host controls  |
+| `livekit`           | Token service, room service, webhook handler                          |
+| `chat`              | Message persistence, history API, WebSocket gateway                   |
+| `recordings`        | Egress jobs, storage metadata, signed playback URLs                   |
+| `notifications`     | Email, push, calendar invites                                         |
 | `notes` and `goals` | Session notes, goal tracker (from the quick tools row in `DESIGN.md`) |
-| `transcripts` | Live captions and stored transcripts |
-| `billing` | Stripe (later) |
-| `health` | Liveness and readiness probes |
+| `transcripts`       | Live captions and stored transcripts                                  |
+| `billing`           | Stripe (later)                                                        |
+| `health`            | Liveness and readiness probes                                         |
 
 Each module owns its controller, service, DTOs and data access. Modules talk to each other through exported services or domain events, never through each other's tables.
 
 ### 4.4 Data stores
 
-| Data | Store | Reason |
-|---|---|---|
-| Users, orgs, meetings, participants, messages, notes, goals, recording metadata | PostgreSQL | Relational, transactional, reliable |
-| Presence, waiting-room state, rate limits, pub/sub fan-out, job queues | Redis | Fast and ephemeral |
-| Recordings, attachments, avatars | S3-compatible storage + CDN | Cheap, durable, signed URLs |
-| Full-text search (chat, transcripts) | PostgreSQL full-text first, OpenSearch later | Avoid a new system until search is a real need |
-| Call quality analytics | PostgreSQL first, ClickHouse or TimescaleDB later | Time-series volume grows with usage |
+| Data                                                                            | Store                                             | Reason                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| Users, orgs, meetings, participants, messages, notes, goals, recording metadata | PostgreSQL                                        | Relational, transactional, reliable            |
+| Presence, waiting-room state, rate limits, pub/sub fan-out, job queues          | Redis                                             | Fast and ephemeral                             |
+| Recordings, attachments, avatars                                                | S3-compatible storage + CDN                       | Cheap, durable, signed URLs                    |
+| Full-text search (chat, transcripts)                                            | PostgreSQL full-text first, OpenSearch later      | Avoid a new system until search is a real need |
+| Call quality analytics                                                          | PostgreSQL first, ClickHouse or TimescaleDB later | Time-series volume grows with usage            |
 
 **ORM:** Prisma for schema, migrations and typed queries. Raw SQL is allowed for hot paths and reports.
 
@@ -177,17 +177,17 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 
 ### 4.6 Infrastructure and delivery
 
-| Concern | Choice |
-|---|---|
-| Containers | Docker |
-| Orchestration | Kubernetes with separate node pools for API, workers and (if self-hosted) media |
-| Infrastructure as code | Terraform |
-| Cloud | AWS, GCP or Azure. Bare-metal hosts can be much cheaper for media bandwidth |
-| Managed data | Managed PostgreSQL and Redis |
-| Edge | CDN and WAF (Cloudflare or cloud-native), TLS everywhere |
-| CI/CD | GitHub Actions: lint, type-check, test, build images, deploy to staging, manual promotion to production |
-| Environments | `local`, `staging`, `production`, each with its own LiveKit project and keys |
-| Secrets | Cloud secret manager. No secrets in the repository or images |
+| Concern                | Choice                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| Containers             | Docker                                                                                                  |
+| Orchestration          | Kubernetes with separate node pools for API, workers and (if self-hosted) media                         |
+| Infrastructure as code | Terraform                                                                                               |
+| Cloud                  | AWS, GCP or Azure. Bare-metal hosts can be much cheaper for media bandwidth                             |
+| Managed data           | Managed PostgreSQL and Redis                                                                            |
+| Edge                   | CDN and WAF (Cloudflare or cloud-native), TLS everywhere                                                |
+| CI/CD                  | GitHub Actions: lint, type-check, test, build images, deploy to staging, manual promotion to production |
+| Environments           | `local`, `staging`, `production`, each with its own LiveKit project and keys                            |
+| Secrets                | Cloud secret manager. No secrets in the repository or images                                            |
 
 **Regional note:** if most users are in India, place the API and database in a nearby region (for example Mumbai) and use media clusters close to users. Cross-region media latency is the most visible quality problem.
 
@@ -202,22 +202,22 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 
 ### 4.8 Testing
 
-| Level | Tools | Scope |
-|---|---|---|
-| Unit | Jest or Vitest | Services, guards, utilities |
-| Integration | Jest + Supertest + Testcontainers (Postgres, Redis) | Controllers with a real database |
-| End to end | Playwright with fake media devices | Sign in, create meeting, join, chat, leave |
-| Load | LiveKit load-test CLI, k6 | Concurrent rooms and participants, API throughput |
-| Accessibility | axe in Playwright | Core screens |
+| Level         | Tools                                               | Scope                                             |
+| ------------- | --------------------------------------------------- | ------------------------------------------------- |
+| Unit          | Jest or Vitest                                      | Services, guards, utilities                       |
+| Integration   | Jest + Supertest + Testcontainers (Postgres, Redis) | Controllers with a real database                  |
+| End to end    | Playwright with fake media devices                  | Sign in, create meeting, join, chat, leave        |
+| Load          | LiveKit load-test CLI, k6                           | Concurrent rooms and participants, API throughput |
+| Accessibility | axe in Playwright                                   | Core screens                                      |
 
 ### 4.9 AI and extras (later phases)
 
-| Feature | Approach |
-|---|---|
+| Feature                       | Approach                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------- |
 | Live captions and transcripts | Deepgram, AssemblyAI or self-hosted Whisper, fed from LiveKit audio tracks |
-| Session summaries | LLM call over the stored transcript, run as a background job |
-| Background blur | MediaPipe or TensorFlow.js segmentation in the browser |
-| Noise suppression | RNNoise or Krisp |
+| Session summaries             | LLM call over the stored transcript, run as a background job               |
+| Background blur               | MediaPipe or TensorFlow.js segmentation in the browser                     |
+| Noise suppression             | RNNoise or Krisp                                                           |
 
 AI features run as separate workers (Python is acceptable here) and are never in the call's critical path.
 
@@ -326,56 +326,67 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Rejected:** Putting media behind the HTTP ingress.
 - **Revisit when:** Using LiveKit Cloud, where this is handled for us.
 
+### ADR-014: Socket.IO for real-time chat
+
+- **Decision:** Chat events use Socket.IO (`@nestjs/websockets` with the Socket.IO adapter and `@socket.io/redis-adapter`), served at `/ws` by the same API process.
+- **Why:** Rooms (one per meeting), acknowledgements (every event answers success or failure), automatic reconnection and a fallback transport are built in, and the Redis adapter carries messages between API instances. With plain WebSocket we would build all four ourselves.
+- **Rejected:** Plain `ws` (rooms, acknowledgements and cross-instance fan-out would be our code to maintain).
+- **Trade-offs:** Clients must use the Socket.IO client, not a bare WebSocket. Socket.IO starts with HTTP long polling and upgrades to WebSocket; clients should set `transports: ['websocket']` unless they are behind a proxy that blocks WebSocket.
+- **Revisit when:** Connection counts make a separate gateway deployment worthwhile (the module already isolates the gateway, so it can move).
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
 
-| Method and path | Purpose |
-|---|---|
-| `POST /auth/session` | Exchange provider token for an app session |
-| `GET /me` | Current user and organization (both null before onboarding) |
-| `POST /organizations` | Create your organization and become its admin |
-| `POST/GET /organizations/me/invitations`, `DELETE .../:id` | Admin: invite by email, list pending, revoke |
-| `GET /organizations/me/members`, `PATCH .../:userId` | Admin: list members, change a role |
-| `POST /meetings` | Create or schedule a consultation |
-| `GET /meetings` | List upcoming and past meetings |
-| `GET /meetings/:id` | Meeting details |
-| `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
-| `POST /meetings/:id/admit` | Host admits a waiting participant |
-| `POST /meetings/:id/end` | Host ends the meeting for everyone |
-| `POST /meetings/:id/messages` | Send a chat message (1 to 2000 characters, 30 a minute per person) |
-| `GET /meetings/:id/messages` | Chat history, oldest first (cursor pagination) |
-| `POST /meetings/:id/recording` | Start or stop recording |
-| `GET /recordings/:id/playback` | Signed playback URL |
-| `GET/POST /meetings/:id/notes` | Session notes |
-| `GET/POST /meetings/:id/goals` | Goal tracker items |
-| `GET /meetings/:id/transcript` | Transcript |
-| `POST /webhooks/livekit` | Signed LiveKit webhooks (internal only) |
+| Method and path                                            | Purpose                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| `POST /auth/session`                                       | Exchange provider token for an app session                         |
+| `GET /me`                                                  | Current user and organization (both null before onboarding)        |
+| `POST /organizations`                                      | Create your organization and become its admin                      |
+| `POST/GET /organizations/me/invitations`, `DELETE .../:id` | Admin: invite by email, list pending, revoke                       |
+| `GET /organizations/me/members`, `PATCH .../:userId`       | Admin: list members, change a role                                 |
+| `POST /meetings`                                           | Create or schedule a consultation                                  |
+| `GET /meetings`                                            | List upcoming and past meetings                                    |
+| `GET /meetings/:id`                                        | Meeting details                                                    |
+| `POST /meetings/:code/join`                                | Check permission, return LiveKit token and room info               |
+| `POST /meetings/:id/admit`                                 | Host admits a waiting participant                                  |
+| `POST /meetings/:id/end`                                   | Host ends the meeting for everyone                                 |
+| `POST /meetings/:id/messages`                              | Send a chat message (1 to 2000 characters, 30 a minute per person) |
+| `GET /meetings/:id/messages`                               | Chat history, oldest first (cursor pagination)                     |
+| `POST /meetings/:id/recording`                             | Start or stop recording                                            |
+| `GET /recordings/:id/playback`                             | Signed playback URL                                                |
+| `GET/POST /meetings/:id/notes`                             | Session notes                                                      |
+| `GET/POST /meetings/:id/goals`                             | Goal tracker items                                                 |
+| `GET /meetings/:id/transcript`                             | Transcript                                                         |
+| `POST /webhooks/livekit`                                   | Signed LiveKit webhooks (internal only)                            |
 
 The OpenAPI spec is generated from the code, and the web client uses a typed client generated from it.
 
 ### 6.2 WebSocket events (chat and presence)
 
-| Event | Direction | Payload |
-|---|---|---|
-| `chat.send` | client to server | `{ meetingId, text, attachmentId? }` |
-| `chat.message` | server to client | Message with sender, timestamp, id |
-| `chat.read` | both | Read receipt for message ids |
-| `chat.typing` | both | Typing indicator |
-| `presence.update` | server to client | Participant joined, left, hand raised |
-| `meeting.event` | server to client | Recording started, host ended meeting, admitted |
+| Event             | Direction        | Payload                                                                                                                    |
+| ----------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `meeting.join`    | client to server | `{ meetingId }`. Acknowledged. Joins the meeting's room if the caller is the host or an admitted invitee                   |
+| `meeting.leave`   | client to server | `{ meetingId }`. Acknowledged                                                                                              |
+| `chat.send`       | client to server | `{ meetingId, text }`. Acknowledged with the saved message                                                                 |
+| `chat.message`    | server to client | Message with sender, timestamp, id. Sent to everyone in the room, whether it was sent over the socket or the REST endpoint |
+| `auth.expired`    | server to client | The token ran out. The server disconnects; reconnect with a fresh token                                                    |
+| `chat.read`       | both             | Read receipt for message ids (later)                                                                                       |
+| `chat.typing`     | both             | Typing indicator (later)                                                                                                   |
+| `presence.update` | server to client | Participant joined, left, hand raised (later)                                                                              |
+| `meeting.event`   | server to client | Recording started, host ended meeting, admitted (later)                                                                    |
 
-WebSocket connections authenticate with the same session token and join rooms keyed by meeting id. Messages are validated, rate limited and persisted before fan-out.
+Connect to path `/ws` with the bearer token in the handshake (`auth: { token }` or an `Authorization` header). The token is verified once, the account is loaded, and the connection ends when the token expires. Every acknowledgement is `{ ok: true, data }` or `{ ok: false, error: { status, message } }`, with the same status codes as the REST endpoints. Messages are validated, rate limited (one limit shared with REST) and persisted before fan-out, and access is re-checked on every send. Redis pub/sub connects API instances, so a message sent through one reaches clients on any other.
 
 ### 6.3 Webhooks from LiveKit
 
-| LiveKit event | Our action |
-|---|---|
-| `room_started` | Meeting becomes `live` and gets its start time |
+| LiveKit event                               | Our action                                               |
+| ------------------------------------------- | -------------------------------------------------------- |
+| `room_started`                              | Meeting becomes `live` and gets its start time           |
 | `participant_joined` and `participant_left` | First join, latest join and latest leave per participant |
-| `room_finished` | Meeting becomes `ended` with its end time |
-| `egress_ended` | Save the recording file path, notify the host |
-| `track_published` | Optional analytics |
+| `room_finished`                             | Meeting becomes `ended` with its end time                |
+| `egress_ended`                              | Save the recording file path, notify the host            |
+| `track_published`                           | Optional analytics                                       |
 
 Webhook signatures are verified before anything in the body is used, and the endpoint (`POST /webhooks/livekit`) needs the raw body, so it accepts `application/webhook+json` as a string. Handlers are idempotent and order independent: each update keeps the earliest or latest time (`LEAST` and `GREATEST`), so a redelivered or late event cannot move a value the wrong way. The livekit module only verifies and publishes room events; the meetings module subscribes and owns the meeting tables.
 
@@ -422,21 +433,21 @@ apps/api/src/
 
 Environment variables (validated at startup):
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection |
-| `REDIS_URL` | Redis connection |
-| `LIVEKIT_URL` | LiveKit server URL (client-facing) |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API (secret at least 32 characters) |
-| `LIVEKIT_TOKEN_TTL_SECONDS` | Media token lifetime, 30 to 3600 seconds, default 300 |
-| `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for P1 join checks, default off |
-| `LIVEKIT_WEBHOOK_URL` | Compose only: where the local LiveKit posts webhooks. They are signed with the LiveKit API key pair |
-| `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
-| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
-| `CDN_BASE_URL` | Signed asset delivery |
-| `SMTP_*` or provider key | Email |
-| `SENTRY_DSN` | Error reporting |
-| `APP_BASE_URL` | Invite and join links |
+| Variable                                           | Purpose                                                                                             |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                     | PostgreSQL connection                                                                               |
+| `REDIS_URL`                                        | Redis connection                                                                                    |
+| `LIVEKIT_URL`                                      | LiveKit server URL (client-facing)                                                                  |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`            | Token signing and server API (secret at least 32 characters)                                        |
+| `LIVEKIT_TOKEN_TTL_SECONDS`                        | Media token lifetime, 30 to 3600 seconds, default 300                                               |
+| `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for P1 join checks, default off                                                       |
+| `LIVEKIT_WEBHOOK_URL`                              | Compose only: where the local LiveKit posts webhooks. They are signed with the LiveKit API key pair |
+| `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`    | Identity provider verification                                                                      |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`            | Object storage                                                                                      |
+| `CDN_BASE_URL`                                     | Signed asset delivery                                                                               |
+| `SMTP_*` or provider key                           | Email                                                                                               |
+| `SENTRY_DSN`                                       | Error reporting                                                                                     |
+| `APP_BASE_URL`                                     | Invite and join links                                                                               |
 
 Local development runs through Docker Compose: PostgreSQL, Redis, an S3-compatible store (RustFS, because MinIO no longer publishes community images) and a local LiveKit server.
 
@@ -477,38 +488,38 @@ This is an engineering view, not legal advice. Get legal review for compliance b
 
 ### 10.2 Scaling triggers
 
-| Symptom | Response |
-|---|---|
-| API CPU or latency rises | Add API replicas (stateless) |
-| WebSocket connections saturate pods | Scale the gateway independently with the Redis adapter |
-| Chat writes slow PostgreSQL | Partition and index, then consider ScyllaDB |
-| Slow history or analytics queries | Read replica, then ClickHouse or TimescaleDB for metrics |
-| Users far from the SFU report lag | Regional SFU clusters with geo-routing |
-| LiveKit Cloud bill outgrows self-hosting | Self-host media clusters |
-| Webinars with hundreds or thousands of viewers | RTMP or HLS egress via CDN |
-| Search needs outgrow Postgres | Add OpenSearch |
-| A module blocks team velocity or scaling | Extract as a service behind the message bus |
+| Symptom                                        | Response                                                 |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| API CPU or latency rises                       | Add API replicas (stateless)                             |
+| WebSocket connections saturate pods            | Scale the gateway independently with the Redis adapter   |
+| Chat writes slow PostgreSQL                    | Partition and index, then consider ScyllaDB              |
+| Slow history or analytics queries              | Read replica, then ClickHouse or TimescaleDB for metrics |
+| Users far from the SFU report lag              | Regional SFU clusters with geo-routing                   |
+| LiveKit Cloud bill outgrows self-hosting       | Self-host media clusters                                 |
+| Webinars with hundreds or thousands of viewers | RTMP or HLS egress via CDN                               |
+| Search needs outgrow Postgres                  | Add OpenSearch                                           |
+| A module blocks team velocity or scaling       | Extract as a service behind the message bus              |
 
 ## 11. Phased roadmap
 
-| Phase | Scope | Stack additions |
-|---|---|---|
-| 1. Foundation (weeks 1 to 2) | Monorepo, Docker Compose, Prisma schema, auth, meetings API, token endpoint | NestJS, Fastify, Prisma, PostgreSQL, Redis |
-| 2. MVP (weeks 3 to 6) | Web client with the `DESIGN.md` layout, join flow, video grid, controls, chat, webhooks, meeting history | Next.js, Tailwind, LiveKit Cloud, WebSocket gateway |
-| 3. Product (weeks 7 to 12) | Scheduling, waiting room, recording, host controls, notes, goal tracker, transcriptions, notifications, mobile app | BullMQ workers, S3, egress, Flutter or React Native |
-| 4. Scale | Self-hosted multi-region media, admin analytics, SSO, SIP, webinar mode, optional E2EE, AI summaries | Kubernetes media pools, ClickHouse, OpenSearch, transcription workers |
+| Phase                        | Scope                                                                                                              | Stack additions                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| 1. Foundation (weeks 1 to 2) | Monorepo, Docker Compose, Prisma schema, auth, meetings API, token endpoint                                        | NestJS, Fastify, Prisma, PostgreSQL, Redis                            |
+| 2. MVP (weeks 3 to 6)        | Web client with the `DESIGN.md` layout, join flow, video grid, controls, chat, webhooks, meeting history           | Next.js, Tailwind, LiveKit Cloud, WebSocket gateway                   |
+| 3. Product (weeks 7 to 12)   | Scheduling, waiting room, recording, host controls, notes, goal tracker, transcriptions, notifications, mobile app | BullMQ workers, S3, egress, Flutter or React Native                   |
+| 4. Scale                     | Self-hosted multi-region media, admin analytics, SSO, SIP, webinar mode, optional E2EE, AI summaries               | Kubernetes media pools, ClickHouse, OpenSearch, transcription workers |
 
 ## 12. Risks and mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Bandwidth cost grows faster than revenue | Margin pressure | Cost model early, simulcast, lower default quality, plan to self-host |
-| Poor call quality on restrictive networks | Failed consultations | TURN over TCP/TLS, pre-join device and network check, quality dashboard |
-| Compliance gaps with health data | Legal and trust risk | Early legal review, consent flows, audit logs, regional hosting |
-| Vendor lock-in to the media provider | Switching cost | LiveKit is open source and self-hostable |
-| Glassmorphism hurts performance on low-end devices | Janky UI | Limit blur to a few layers, solid fallback, test on mid-range phones |
-| Single-language team shortage | Delivery risk | Common stack (TypeScript), clear module boundaries |
-| Webhook loss or duplication | Wrong history or recording state | Idempotent handlers, signature checks, reconciliation job against LiveKit's API |
+| Risk                                               | Impact                           | Mitigation                                                                      |
+| -------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| Bandwidth cost grows faster than revenue           | Margin pressure                  | Cost model early, simulcast, lower default quality, plan to self-host           |
+| Poor call quality on restrictive networks          | Failed consultations             | TURN over TCP/TLS, pre-join device and network check, quality dashboard         |
+| Compliance gaps with health data                   | Legal and trust risk             | Early legal review, consent flows, audit logs, regional hosting                 |
+| Vendor lock-in to the media provider               | Switching cost                   | LiveKit is open source and self-hostable                                        |
+| Glassmorphism hurts performance on low-end devices | Janky UI                         | Limit blur to a few layers, solid fallback, test on mid-range phones            |
+| Single-language team shortage                      | Delivery risk                    | Common stack (TypeScript), clear module boundaries                              |
+| Webhook loss or duplication                        | Wrong history or recording state | Idempotent handlers, signature checks, reconciliation job against LiveKit's API |
 
 ## 13. Open questions
 
