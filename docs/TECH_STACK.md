@@ -346,8 +346,8 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | `POST/GET /organizations/me/invitations`, `DELETE .../:id` | Admin: invite by email, list pending, revoke |
 | `GET /organizations/me/members`, `PATCH .../:userId` | Admin: list members, change a role |
 | `POST /meetings` | Create or schedule a consultation |
-| `GET /meetings` | List upcoming and past meetings |
-| `GET /meetings/:id` | Meeting details |
+| `GET /meetings` | List meetings (`when=upcoming` or `when=past`, cursor pagination). Each item has start and end times, duration and attendance (names, first join, last leave), so `when=past` is the meeting history |
+| `GET /meetings/:id` | Meeting details, with the same times, duration and attendance. The host sees everyone; an invitee sees only their own entry |
 | `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
 | `POST /meetings/:id/admit` | Host admits a waiting participant |
 | `POST /meetings/:id/end` | Host ends the meeting for everyone |

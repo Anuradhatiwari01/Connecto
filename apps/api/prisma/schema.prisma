@@ -110,6 +110,8 @@ model Meeting {
   @@index([organizationId, scheduledAt])
   @@index([organizationId, status])
   @@index([hostId])
+  // The history list pages by COALESCE(scheduled_at, created_at). That ordering is an expression index,
+  // which Prisma cannot model, so it is created in the migration (meetings_org_start_time_idx).
   @@map("meetings")
 }
 
@@ -140,6 +142,8 @@ model MeetingParticipant {
   @@unique([meetingId, inviteEmail])
   @@index([organizationId])
   @@index([userId])
+  /// The history list matches invitees by email before they have an account.
+  @@index([inviteEmail])
   @@map("meeting_participants")
 }
 

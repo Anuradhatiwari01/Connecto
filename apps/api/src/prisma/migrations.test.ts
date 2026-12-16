@@ -68,4 +68,10 @@ describe('migrations', () => {
     expect(sql).toContain('"meeting_participants_identity_check"');
     expect(sql).toContain('"messages_body_check"');
   });
+
+  it('indexes the history list: its sort expression and invitee emails', () => {
+    expect(sql).toContain('"meetings_org_start_time_idx"');
+    expect(sql).toContain('COALESCE("scheduled_at", "created_at")');
+    expect(indexLeadingColumns('meeting_participants')).toContain('invite_email');
+  });
 });
