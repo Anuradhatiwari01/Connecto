@@ -1,3 +1,4 @@
+import type { TestingModuleBuilder } from '@nestjs/testing';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { UserRole } from '@prisma/client';
 import { jwtVerify } from 'jose';
@@ -22,7 +23,12 @@ export interface Harness {
 }
 
 /** Boots the app with a throwaway identity provider and a fresh organization per test. */
-export function useApp(options: { rateLimit?: boolean } = {}): Harness {
+export function useApp(
+  options: {
+    rateLimit?: boolean;
+    overrides?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
+): Harness {
   const harness = {} as Harness;
   let orgId = '';
   harness.orgId = () => orgId;
@@ -31,7 +37,10 @@ export function useApp(options: { rateLimit?: boolean } = {}): Harness {
     harness.idp = await createTestIdp();
     harness.app = await createTestApp({
       rateLimit: options.rateLimit,
-      overrides: (builder) => builder.overrideProvider(JWKS_RESOLVER).useValue(harness.idp.jwks),
+      overrides: (builder) =>
+        (options.overrides ?? ((b) => b))(
+          builder.overrideProvider(JWKS_RESOLVER).useValue(harness.idp.jwks),
+        ),
     });
     harness.prisma = harness.app.get(PrismaService);
   });
