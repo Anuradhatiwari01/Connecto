@@ -63,16 +63,32 @@ services:
   livekit:
     image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
-    command: ['--config', '/etc/livekit.yaml']
     environment:
       # Format "key: secret". Keeps the credentials out of the mounted config file.
       LIVEKIT_KEYS: '${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}'
+      # The server settings live here, not in a mounted file, so the webhook can name the API key.
+      # Webhooks are signed with that key pair and the API verifies them (POST /webhooks/livekit).
+      # On Linux the API must listen on an address the container can reach (API_HOST=0.0.0.0).
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          # Browsers on the host reach the container through the published ports.
+          node_ip: 127.0.0.1
+          use_external_ip: false
+        logging:
+          level: info
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - ${LIVEKIT_WEBHOOK_URL:-http://host.docker.internal:4000/webhooks/livekit}
     ports:
       - '127.0.0.1:7880:7880'
       - '127.0.0.1:7881:7881/tcp'
       - '127.0.0.1:7882:7882/udp'
-    volumes:
-      - ./livekit.yaml:/etc/livekit.yaml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     healthcheck:
       test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:7880/']
       interval: 5s

@@ -11,3 +11,10 @@ export function roomNameForMeeting(meetingId: string): string {
   }
   return `meeting-${meetingId.toLowerCase()}`;
 }
+
+const ROOM_NAME = /^meeting-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+/** The inverse of roomNameForMeeting. Null for any room that is not a meeting's. */
+export function meetingIdFromRoomName(roomName: string): string | null {
+  return ROOM_NAME.exec(roomName)?.[1] ?? null;
+}

@@ -369,12 +369,13 @@ WebSocket connections authenticate with the same session token and join rooms ke
 
 | LiveKit event | Our action |
 |---|---|
-| `participant_joined` and `participant_left` | Update participants and meeting history |
-| `room_finished` | Close the meeting record, compute duration |
+| `room_started` | Meeting becomes `live` and gets its start time |
+| `participant_joined` and `participant_left` | First join, latest join and latest leave per participant |
+| `room_finished` | Meeting becomes `ended` with its end time |
 | `egress_ended` | Save the recording file path, notify the host |
 | `track_published` | Optional analytics |
 
-Webhook signatures are verified. Handlers are idempotent, because webhooks can be redelivered.
+Webhook signatures are verified before anything in the body is used, and the endpoint (`POST /webhooks/livekit`) needs the raw body, so it accepts `application/webhook+json` as a string. Handlers are idempotent and order independent: each update keeps the earliest or latest time (`LEAST` and `GREATEST`), so a redelivered or late event cannot move a value the wrong way. The livekit module only verifies and publishes room events; the meetings module subscribes and owns the meeting tables.
 
 ## 7. Repository and project structure
 
@@ -427,7 +428,7 @@ Environment variables (validated at startup):
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API (secret at least 32 characters) |
 | `LIVEKIT_TOKEN_TTL_SECONDS` | Media token lifetime, 30 to 3600 seconds, default 300 |
 | `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for P1 join checks, default off |
-| `LIVEKIT_WEBHOOK_KEY` | Webhook verification |
+| `LIVEKIT_WEBHOOK_URL` | Compose only: where the local LiveKit posts webhooks. They are signed with the LiveKit API key pair |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
 | `CDN_BASE_URL` | Signed asset delivery |

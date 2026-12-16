@@ -120,7 +120,11 @@ model MeetingParticipant {
   inviteEmail     String?          @map("invite_email")
   role            MeetingRole      @default(participant)
   admissionStatus AdmissionStatus? @map("admission_status")
+  /// First time they entered the room.
   joinedAt        DateTime?        @map("joined_at") @db.Timestamptz(3)
+  /// Most recent time they entered. In the room now when this is later than leftAt (or leftAt is null).
+  lastJoinedAt    DateTime?        @map("last_joined_at") @db.Timestamptz(3)
+  /// Most recent time they left.
   leftAt          DateTime?        @map("left_at") @db.Timestamptz(3)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
