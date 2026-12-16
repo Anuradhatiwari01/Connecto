@@ -19,6 +19,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -77,6 +78,30 @@ export class MeetingsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MeetingDto> {
     return this.meetings.get(principal, id);
+  }
+
+  @Post(':id/end')
+  @HttpCode(HttpStatus.OK)
+  @Roles('host', 'org_admin')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'End a meeting for everyone',
+    description:
+      'Disconnects everyone in the room and marks the meeting ended. Safe to repeat. Tokens already issued stay valid until they expire (minutes) but the meeting cannot be joined again.',
+  })
+  @ApiOkResponse({ type: MeetingDto })
+  @ApiNotFoundResponse({
+    description: 'No such meeting, or you are not its host or an organization admin.',
+  })
+  @ApiConflictResponse({ description: 'The meeting was cancelled.' })
+  @ApiServiceUnavailableResponse({
+    description: 'The media server could not be reached. Nothing changed; try again.',
+  })
+  end(
+    @CurrentPrincipal() principal: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MeetingDto> {
+    return this.meetings.end(principal, id);
   }
 
   @Post(':code/join')

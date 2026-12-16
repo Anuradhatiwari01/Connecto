@@ -1,10 +1,17 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
 import type { AppEnv } from '../../config';
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
+import { LivekitRoomService, RoomControlUnavailableError } from '../livekit';
 import { decodeCursor, encodeCursor } from './cursor';
 import type { CreateMeetingDto } from './dto/create-meeting.dto';
 import {
@@ -40,6 +47,7 @@ export class MeetingsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly rooms: LivekitRoomService,
     config: ConfigService<AppEnv, true>,
   ) {
     this.baseUrl = config.get('APP_BASE_URL', { infer: true }).replace(/\/+$/, '');
@@ -126,6 +134,51 @@ export class MeetingsService {
       throw new NotFoundException('Meeting not found');
     }
     return this.toDetail(meeting, user);
+  }
+
+  /**
+   * Ends the meeting for everyone: closes the room first, then records it. If the media server
+   * cannot be reached nothing is recorded, so the host can simply try again.
+   */
+  async end(principal: Principal, id: string): Promise<MeetingDto> {
+    const user = viewerOf(principal);
+    const meeting = await this.prisma.meeting.findFirst({
+      where: { id, organizationId: user.organizationId },
+      include: { participants: { orderBy: { createdAt: 'asc' } } },
+    });
+    // Anyone who is not the host or an organization admin gets the same answer as for no meeting.
+    if (!meeting || (meeting.hostId !== user.id && principal.role !== 'org_admin')) {
+      throw new NotFoundException('Meeting not found');
+    }
+    if (meeting.status === 'cancelled') {
+      throw new ConflictException('A cancelled meeting cannot be ended');
+    }
+    if (meeting.status === 'ended') {
+      return this.toDetail(meeting, user);
+    }
+
+    try {
+      await this.rooms.closeRoom(meeting.id);
+    } catch (error) {
+      if (error instanceof RoomControlUnavailableError) {
+        throw new ServiceUnavailableException('Could not end the meeting right now. Try again.');
+      }
+      throw error;
+    }
+
+    const now = new Date();
+    // Only a meeting that is still open: a parallel request or the room_finished webhook may have won.
+    await this.prisma.$executeRaw`
+      UPDATE meetings
+      SET status = 'ended', ended_at = ${now}::timestamptz(3),
+          started_at = COALESCE(started_at, ${now}::timestamptz(3)), updated_at = now()
+      WHERE id = ${meeting.id}::uuid AND organization_id = ${meeting.organizationId}::uuid
+        AND status IN ('scheduled', 'live')`;
+    const ended = await this.prisma.meeting.findFirstOrThrow({
+      where: { id: meeting.id, organizationId: meeting.organizationId },
+      include: { participants: { orderBy: { createdAt: 'asc' } } },
+    });
+    return this.toDetail(ended, user);
   }
 
   /**
