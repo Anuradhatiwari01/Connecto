@@ -1,3 +1,4 @@
+export { CreateOrganizationDto } from './dto/organization.dto';
 export { OrganizationsModule } from './organizations.module';
-export { OrganizationsService } from './organizations.service';
+export { INVITATION_TTL_DAYS, OrganizationsService } from './organizations.service';
 export type { OrganizationSummary } from './organizations.service';

@@ -171,6 +171,7 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 - **Sessions:** short-lived JWT access tokens, refresh tokens, HTTP-only secure cookies for the web app.
 - **Authorization:** role-based (patient or participant, host or professional, org admin), checked in NestJS guards and again when issuing media tokens.
 - **API verification:** a global guard requires a bearer token on every route unless it is marked `@Public()`. It checks signature (asymmetric algorithms only, keys from `AUTH_JWKS_URL`), issuer, audience and expiry, then loads the caller's account from our database to get their organization and role. The provider only needs to issue the standard claims (`sub`, `email`, `email_verified`, `name`), and a role change applies on the next request. An identity with no account yet can reach only routes marked `@AllowUnprovisioned()` (to create or join an organization); everything else answers 403. Refusals never say why. An unreachable key set answers 503, not 401.
+- **Onboarding:** nobody is a member until they create an organization (`POST /organizations`, which makes them its first admin) or sign in with a verified email that has a pending invitation (accepted automatically on the first request; invitations last 14 days and are not emailed yet). Email is never matched for an unverified address, and an invitation never attaches to an existing account.
 - **Media access:** the join endpoint verifies invite, passcode, waiting-room approval and role, then returns a LiveKit token that expires in minutes and is limited to one room.
 - **MFA and SSO (SAML/OIDC):** enabled through the provider for organizations that need it.
 
@@ -329,7 +330,10 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | Method and path | Purpose |
 |---|---|
 | `POST /auth/session` | Exchange provider token for an app session |
-| `GET /me` | Current user and organization |
+| `GET /me` | Current user and organization (both null before onboarding) |
+| `POST /organizations` | Create your organization and become its admin |
+| `POST/GET /organizations/me/invitations`, `DELETE .../:id` | Admin: invite by email, list pending, revoke |
+| `GET /organizations/me/members`, `PATCH .../:userId` | Admin: list members, change a role |
 | `POST /meetings` | Create or schedule a consultation |
 | `GET /meetings` | List upcoming and past meetings |
 | `GET /meetings/:id` | Meeting details |
@@ -404,7 +408,7 @@ apps/api/src/
 ├── config/
 ├── prisma/
 └── modules/
-    ├── auth/  users/  organizations/  meetings/  livekit/
+    ├── auth/  users/  organizations/  onboarding/  meetings/  livekit/
     ├── chat/  recordings/  notifications/  notes/  goals/
     ├── transcripts/  billing/  health/
 ```

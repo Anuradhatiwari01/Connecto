@@ -31,10 +31,11 @@ function indexLeadingColumns(table: string): string[] {
 describe('migrations', () => {
   const tables = tableColumns();
 
-  it('creates the Phase 1 tables', () => {
+  it('creates the expected tables', () => {
     expect([...tables.keys()].sort()).toEqual([
       'meeting_participants',
       'meetings',
+      'organization_invitations',
       'organizations',
       'users',
     ]);
