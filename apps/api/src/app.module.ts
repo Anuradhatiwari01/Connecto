@@ -8,6 +8,7 @@ import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { LivekitModule } from './modules/livekit';
 import { MeetingsModule } from './modules/meetings';
+import { OnboardingModule } from './modules/onboarding';
 import { OrganizationsModule } from './modules/organizations';
 import { UsersModule } from './modules/users';
 import { PrismaModule } from './prisma';
@@ -24,6 +25,7 @@ import { PrismaModule } from './prisma';
     HealthModule,
     OrganizationsModule,
     UsersModule,
+    OnboardingModule,
     LivekitModule,
     MeetingsModule,
   ],

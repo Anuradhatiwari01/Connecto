@@ -55,6 +55,7 @@ model Organization {
   users               User[]
   meetings            Meeting[]
   meetingParticipants MeetingParticipant[]
+  invitations         OrganizationInvitation[]
 
   @@map("organizations")
 }
@@ -75,6 +76,7 @@ model User {
   organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   hostedMeetings      Meeting[]
   meetingParticipants MeetingParticipant[]
+  sentInvitations     OrganizationInvitation[]
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -132,4 +134,29 @@ model MeetingParticipant {
   @@index([organizationId])
   @@index([userId])
   @@map("meeting_participants")
+}
+
+/// An admin's offer for an email address to join the organization. Whoever signs in with that
+/// verified email before it expires becomes a member with this role. One row per address;
+/// inviting again renews it.
+model OrganizationInvitation {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// Stored lowercase.
+  email          String
+  role           UserRole  @default(participant)
+  /// Null if the inviter's account is later removed.
+  invitedById    String?   @map("invited_by_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invitedBy    User?        @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, email])
+  @@index([email])
+  @@index([invitedById])
+  @@map("organization_invitations")
 }
