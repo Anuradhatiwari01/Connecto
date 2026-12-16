@@ -228,7 +228,14 @@ describe('meetings (integration)', () => {
       const response = await get(await guestToken(), body.id).expect(200);
       expect(response.body).toMatchObject({ id: body.id, isHost: false, joinCode: body.joinCode });
       expect(response.body.participants).toEqual([
-        { id: expect.any(String), email: 'guest@example.com', role: 'participant' },
+        {
+          id: expect.any(String),
+          email: 'guest@example.com',
+          role: 'participant',
+          name: null,
+          joinedAt: null,
+          leftAt: null,
+        },
       ]);
       expect(JSON.stringify(response.body)).not.toContain('other@example.com');
     });
@@ -294,13 +301,21 @@ describe('meetings (integration)', () => {
       ]);
     });
 
-    it('does not include participant lists', async () => {
+    it('includes participants, with an invitee seeing only their own entry', async () => {
       const host = await hostToken();
-      await create(host, { title: 'Summary only', invitees: ['guest@example.com'] }).expect(201);
+      await create(host, {
+        title: 'With roster',
+        invitees: ['guest@example.com', 'other@example.com'],
+      }).expect(201);
 
-      const { body } = await list(host).expect(200);
-      expect(body.items[0]).not.toHaveProperty('participants');
-      expect(body.items[0]).toMatchObject({ isHost: true, joinUrl: expect.any(String) });
+      const asHost = (await list(host).expect(200)).body.items[0];
+      expect(asHost).toMatchObject({ isHost: true, joinUrl: expect.any(String) });
+      expect(asHost.participants).toHaveLength(3);
+
+      const asGuest = (await list(await guestToken()).expect(200)).body.items[0];
+      expect(asGuest.participants.map((p: { email: string }) => p.email)).toEqual([
+        'guest@example.com',
+      ]);
     });
 
     it('pages through everything exactly once with a cursor', async () => {

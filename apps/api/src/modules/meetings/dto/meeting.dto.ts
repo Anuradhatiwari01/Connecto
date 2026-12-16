@@ -11,6 +11,30 @@ export class MeetingParticipantDto {
 
   @ApiProperty({ enum: ['host', 'participant'] })
   role!: 'host' | 'participant';
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null until the invitee has an account.',
+  })
+  name!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'First time they entered the room. Null if they never did.',
+  })
+  joinedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'When they last left. Null if they never joined or are in the room now. In an ended meeting, someone still in the room at the end left when the meeting ended.',
+  })
+  leftAt!: string | null;
 }
 
 export class MeetingSummaryDto {
@@ -42,6 +66,29 @@ export class MeetingSummaryDto {
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the room opened. Null if the meeting has not started.',
+  })
+  startedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the meeting ended. Null until then.',
+  })
+  endedAt!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Seconds between start and end. Null until the meeting has both.',
+  })
+  durationSeconds!: number | null;
 }
 
 export class MeetingDto extends MeetingSummaryDto {
@@ -53,8 +100,8 @@ export class MeetingDto extends MeetingSummaryDto {
 }
 
 export class MeetingListDto {
-  @ApiProperty({ type: [MeetingSummaryDto] })
-  items!: MeetingSummaryDto[];
+  @ApiProperty({ type: [MeetingDto] })
+  items!: MeetingDto[];
 
   @ApiPropertyOptional({
     type: String,

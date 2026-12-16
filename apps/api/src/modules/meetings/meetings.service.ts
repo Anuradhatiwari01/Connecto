@@ -12,6 +12,7 @@ import type { AppEnv } from '../../config';
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
 import { LivekitRoomService, RoomControlUnavailableError } from '../livekit';
+import { UsersService } from '../users';
 import { decodeCursor, encodeCursor } from './cursor';
 import type { CreateMeetingDto } from './dto/create-meeting.dto';
 import {
@@ -48,6 +49,7 @@ export class MeetingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly rooms: LivekitRoomService,
+    private readonly users: UsersService,
     config: ConfigService<AppEnv, true>,
   ) {
     this.baseUrl = config.get('APP_BASE_URL', { infer: true }).replace(/\/+$/, '');
@@ -84,7 +86,7 @@ export class MeetingsService {
           },
           include: { participants: true },
         });
-        return this.toDetail(meeting, host);
+        return this.toDetail(meeting, host, await this.namesOf(host.organizationId, [meeting]));
       } catch (error) {
         // A join code collision is astronomically unlikely, but the unique index is the real guard.
         const collided =
@@ -109,13 +111,15 @@ export class MeetingsService {
 
     const meetings = await this.prisma.meeting.findMany({
       where: { id: { in: page.map((row) => row.id) }, organizationId: user.organizationId },
+      include: { participants: { orderBy: { createdAt: 'asc' } } },
     });
     const byId = new Map(meetings.map((meeting) => [meeting.id, meeting]));
+    const names = await this.namesOf(user.organizationId, meetings);
 
     return {
       items: page.flatMap((row) => {
         const meeting = byId.get(row.id);
-        return meeting ? [this.toSummary(meeting, user)] : [];
+        return meeting ? [this.toDetail(meeting, user, names)] : [];
       }),
       nextCursor:
         rows.length > limit && last
@@ -133,7 +137,7 @@ export class MeetingsService {
     if (!meeting) {
       throw new NotFoundException('Meeting not found');
     }
-    return this.toDetail(meeting, user);
+    return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
   }
 
   /**
@@ -154,7 +158,7 @@ export class MeetingsService {
       throw new ConflictException('A cancelled meeting cannot be ended');
     }
     if (meeting.status === 'ended') {
-      return this.toDetail(meeting, user);
+      return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
     }
 
     try {
@@ -178,7 +182,7 @@ export class MeetingsService {
       where: { id: meeting.id, organizationId: meeting.organizationId },
       include: { participants: { orderBy: { createdAt: 'asc' } } },
     });
-    return this.toDetail(ended, user);
+    return this.toDetail(ended, user, await this.namesOf(user.organizationId, [ended]));
   }
 
   /**
@@ -247,7 +251,22 @@ export class MeetingsService {
     return at;
   }
 
+  /** Display names of everyone with an account who took part in these meetings. */
+  private namesOf(
+    organizationId: string,
+    meetings: MeetingWithParticipants[],
+  ): Promise<Map<string, string>> {
+    const ids = new Set<string>();
+    for (const meeting of meetings) {
+      for (const p of meeting.participants) {
+        if (p.userId) ids.add(p.userId);
+      }
+    }
+    return this.users.findNames(organizationId, [...ids]);
+  }
+
   private toSummary(meeting: Meeting, viewer: Viewer): MeetingSummaryDto {
+    const { startedAt, endedAt } = meeting;
     return {
       id: meeting.id,
       title: meeting.title,
@@ -257,20 +276,59 @@ export class MeetingsService {
       status: meeting.status,
       isHost: meeting.hostId === viewer.id,
       createdAt: meeting.createdAt.toISOString(),
+      startedAt: startedAt?.toISOString() ?? null,
+      endedAt: endedAt?.toISOString() ?? null,
+      // Never negative: webhooks can arrive out of order.
+      durationSeconds:
+        startedAt && endedAt
+          ? Math.max(0, Math.round((endedAt.getTime() - startedAt.getTime()) / 1000))
+          : null,
     };
   }
 
-  private toDetail(meeting: MeetingWithParticipants, viewer: Viewer): MeetingDto {
+  private toDetail(
+    meeting: MeetingWithParticipants,
+    viewer: Viewer,
+    names: Map<string, string>,
+  ): MeetingDto {
     const isHost = meeting.hostId === viewer.id;
-    // Invitees should not learn who else was invited to a consultation.
+    // Invitees should not learn who else was invited to, or attended, a consultation.
     const visible = meeting.participants.filter(
       (p) => isHost || p.userId === viewer.id || p.inviteEmail === viewer.email,
     );
     return {
       ...this.toSummary(meeting, viewer),
       participants: visible.flatMap((p): MeetingParticipantDto[] =>
-        p.inviteEmail ? [{ id: p.id, email: p.inviteEmail, role: p.role }] : [],
+        p.inviteEmail
+          ? [
+              {
+                id: p.id,
+                email: p.inviteEmail,
+                role: p.role,
+                name: (p.userId && names.get(p.userId)) || null,
+                joinedAt: p.joinedAt?.toISOString() ?? null,
+                leftAt: leftAtOf(p, meeting)?.toISOString() ?? null,
+              },
+            ]
+          : [],
       ),
     };
   }
+}
+
+/**
+ * Whether someone is in the room is "joined more recently than left", because webhooks can
+ * arrive in any order. Once the meeting has ended nobody is in the room, so someone who never
+ * got a leave event left when the meeting ended.
+ */
+function leftAtOf(p: MeetingParticipant, meeting: Meeting): Date | null {
+  if (!p.joinedAt) {
+    return null;
+  }
+  const lastJoin = p.lastJoinedAt ?? p.joinedAt;
+  const inRoom = !p.leftAt || lastJoin > p.leftAt;
+  if (!inRoom) {
+    return p.leftAt;
+  }
+  return meeting.status === 'ended' ? meeting.endedAt : null;
 }
