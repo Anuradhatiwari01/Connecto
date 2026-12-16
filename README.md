@@ -158,7 +158,6 @@ All configuration comes from environment variables. The API validates them at st
 | `AUTH_ISSUER` | Identity provider issuer URL |
 | `AUTH_AUDIENCE` | Expected token audience |
 | `AUTH_JWKS_URL` | Identity provider signing keys URL (https required in production) |
-| `AUTH_ORG_CLAIM`, `AUTH_ROLE_CLAIM` | Token claims carrying Connecto's organization id (UUID) and the role. Default `org_id` and `role` |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage settings |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Object storage credentials |
 | `CDN_BASE_URL` | Base URL for signed asset delivery |

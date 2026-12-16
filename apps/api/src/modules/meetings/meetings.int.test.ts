@@ -1,11 +1,12 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { MeetingStatus } from '@prisma/client';
+import type { MeetingStatus, UserRole } from '@prisma/client';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { PrismaService } from '../../prisma';
 import { createTestIdp, type TestIdp } from '../../testing/auth-fixtures';
 import { createTestApp } from '../../testing/create-test-app';
+import { seedUser, signAs } from '../../testing/identity';
 import { resetDatabase } from '../../testing/reset-database';
 import { JWKS_RESOLVER } from '../auth/jwt-verifier.service';
 
@@ -20,18 +21,15 @@ describe('meetings (integration)', () => {
 
   const http = () => request(app.getHttpServer());
 
-  /** A signed token for a user of the seeded organization (or another one via claims). */
-  const tokenFor = (name: string, role: string, claims: Record<string, unknown> = {}) =>
-    idp.sign({
-      claims: {
-        sub: `idp|${name}`,
-        org_id: orgId,
-        role,
-        email: `${name}@example.com`,
-        name,
-        ...claims,
-      },
-    });
+  /** Creates the account (so the person is a member of the organization) and signs a token. */
+  const tokenFor = async (
+    name: string,
+    role: UserRole,
+    options: { orgId?: string; claims?: Record<string, unknown> } = {},
+  ) => {
+    await seedUser(prisma, { name, role, organizationId: options.orgId ?? orgId });
+    return signAs(idp, name, options.claims);
+  };
 
   const hostToken = () => tokenFor('host', 'host');
   const guestToken = () => tokenFor('guest', 'participant');
@@ -247,14 +245,14 @@ describe('meetings (integration)', () => {
       }).expect(201);
       const other = await prisma.organization.create({ data: { name: 'Other' } });
 
-      await get(await tokenFor('guest', 'participant', { org_id: other.id }), body.id).expect(404);
+      await get(await tokenFor('guest', 'participant', { orgId: other.id }), body.id).expect(404);
     });
 
     it('answers 404 to a host of another organization', async () => {
       const { body } = await create(await hostToken(), { title: 'Mine' }).expect(201);
       const other = await prisma.organization.create({ data: { name: 'Other' } });
 
-      await get(await tokenFor('rival', 'host', { org_id: other.id }), body.id).expect(404);
+      await get(await tokenFor('rival', 'host', { orgId: other.id }), body.id).expect(404);
     });
 
     it('answers 404 for an unknown id and 400 for a malformed one', async () => {
@@ -284,7 +282,7 @@ describe('meetings (integration)', () => {
       await create(host, { title: 'Mine', invitees: ['guest@example.com'] }).expect(201);
       await create(host, { title: 'Not for guest' }).expect(201);
       const other = await prisma.organization.create({ data: { name: 'Other' } });
-      const rival = await tokenFor('rival', 'host', { org_id: other.id });
+      const rival = await tokenFor('rival', 'host', { orgId: other.id });
       await create(rival, { title: 'Other org', invitees: ['guest@example.com'] }).expect(201);
 
       const guestList = await list(guest).expect(200);

@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { UserRole } from '@prisma/client';
 import { jwtVerify } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
@@ -7,6 +8,7 @@ import { PrismaService } from '../prisma';
 import { JWKS_RESOLVER } from '../modules/auth/jwt-verifier.service';
 import { createTestIdp, type TestIdp } from './auth-fixtures';
 import { createTestApp } from './create-test-app';
+import { seedUser, signAs } from './identity';
 import { resetDatabase } from './reset-database';
 
 export const MINUTE = 60 * 1000;
@@ -48,17 +50,19 @@ export function useApp(options: { rateLimit?: boolean } = {}): Harness {
 
 export function helpers(h: Harness) {
   const http = () => request(h.app.getHttpServer());
-  const tokenFor = (name: string, role: string, claims: Record<string, unknown> = {}) =>
-    h.idp.sign({
-      claims: {
-        sub: `idp|${name}`,
-        org_id: h.orgId(),
-        role,
-        email: `${name}@example.com`,
-        name,
-        ...claims,
-      },
+  /** Creates the account (so the person is a member) and returns a token for it. */
+  const tokenFor = async (
+    name: string,
+    role: UserRole,
+    options: { orgId?: string; claims?: Record<string, unknown> } = {},
+  ) => {
+    await seedUser(h.prisma, {
+      name,
+      role,
+      organizationId: options.orgId ?? h.orgId(),
     });
+    return signAs(h.idp, name, options.claims);
+  };
   const hostToken = () => tokenFor('host', 'host');
   const guestToken = () => tokenFor('guest', 'participant');
   const auth = (token: string) => ({ authorization: `Bearer ${token}` });

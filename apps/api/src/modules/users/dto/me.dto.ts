@@ -30,9 +30,13 @@ export class OrganizationDto {
 }
 
 export class MeDto {
-  @ApiProperty({ type: UserDto })
-  user!: UserDto;
+  @ApiProperty({
+    type: UserDto,
+    nullable: true,
+    description: 'Null when you have signed in but not yet created or joined an organization.',
+  })
+  user!: UserDto | null;
 
-  @ApiProperty({ type: OrganizationDto })
-  organization!: OrganizationDto;
+  @ApiProperty({ type: OrganizationDto, nullable: true })
+  organization!: OrganizationDto | null;
 }

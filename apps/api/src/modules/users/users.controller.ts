@@ -10,7 +10,7 @@ import {
 } from '@nestjs/swagger';
 import type { User } from '@prisma/client';
 
-import { CurrentPrincipal, type Principal } from '../auth';
+import { AllowUnprovisioned, CurrentPrincipal, MaybePrincipal, type Principal } from '../auth';
 import { OrganizationsService } from '../organizations';
 import { MeDto } from './dto/me.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -27,22 +27,26 @@ export class UsersController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'The signed-in user and their organization' })
-  @ApiOkResponse({ type: MeDto })
-  @ApiForbiddenResponse({
-    description: 'The account cannot be set up or belongs to another organization.',
+  @AllowUnprovisioned()
+  @ApiOperation({
+    summary: 'The signed-in user and their organization',
+    description:
+      'Call this after signing in. If user and organization are null, the person has no account yet and should create an organization or ask to be invited.',
   })
-  async getMe(@CurrentPrincipal() principal: Principal): Promise<MeDto> {
-    return this.toMe(await this.users.findOrProvision(principal));
+  @ApiOkResponse({ type: MeDto })
+  async getMe(@MaybePrincipal() principal: Principal | undefined): Promise<MeDto> {
+    if (!principal) {
+      return { user: null, organization: null };
+    }
+    const user = await this.users.findInOrganization(principal.userId, principal.organizationId);
+    return this.toMe(user ?? undefined);
   }
 
   @Patch()
   @ApiOperation({ summary: 'Update your name and time zone' })
   @ApiOkResponse({ type: MeDto })
   @ApiBadRequestResponse({ description: 'Nothing to update, or an invalid name or time zone.' })
-  @ApiForbiddenResponse({
-    description: 'The account cannot be set up or belongs to another organization.',
-  })
+  @ApiForbiddenResponse({ description: 'You have not created or joined an organization yet.' })
   async updateMe(
     @CurrentPrincipal() principal: Principal,
     @Body() body: UpdateProfileDto,
@@ -50,7 +54,10 @@ export class UsersController {
     return this.toMe(await this.users.updateProfile(principal, body));
   }
 
-  private async toMe(user: User): Promise<MeDto> {
+  private async toMe(user: User | undefined): Promise<MeDto> {
+    if (!user) {
+      return { user: null, organization: null };
+    }
     const organization = await this.organizations.findById(user.organizationId);
     if (!organization) {
       // The foreign key makes this unreachable, but never return a half-empty profile.

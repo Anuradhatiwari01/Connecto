@@ -17,7 +17,14 @@ function check(options: { roles?: UserRole[]; isPublic?: boolean; role?: UserRol
   const principal: Principal | undefined =
     options.role === null || options.role === undefined
       ? undefined
-      : { subject: 's', organizationId: 'o', role: options.role };
+      : {
+          userId: 'u',
+          subject: 's',
+          organizationId: 'o',
+          role: options.role,
+          email: 'u@example.com',
+          name: 'U',
+        };
   const context = {
     getHandler: () => undefined,
     getClass: () => undefined,

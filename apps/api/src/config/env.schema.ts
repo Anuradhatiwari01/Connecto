@@ -19,10 +19,6 @@ export const envSchema = z
     AUTH_ISSUER: z.string().min(1),
     AUTH_AUDIENCE: z.string().min(1),
     AUTH_JWKS_URL: z.url({ protocol: /^https?$/ }),
-    // Names of the token claims that carry Connecto's organization id and the user's role.
-    // Configure the provider to emit them (custom claim, mapper or action).
-    AUTH_ORG_CLAIM: z.string().min(1).default('org_id'),
-    AUTH_ROLE_CLAIM: z.string().min(1).default('role'),
     // LiveKit. The URL is also handed to browsers, so it must be reachable from them.
     LIVEKIT_URL: z.url({ protocol: /^(wss?|https?)$/ }),
     LIVEKIT_API_KEY: z.string().min(1),
