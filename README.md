@@ -211,6 +211,8 @@ pnpm lint
 pnpm typecheck
 ```
 
+Integration tests start throwaway PostgreSQL and Redis containers with Testcontainers, apply the real migrations and boot the real app, so **Docker must be running**. They never touch your development database. For a quick loop without Docker use `pnpm --filter api test:unit`; `pnpm --filter api test:integration` runs only the container-backed tests.
+
 CI runs lint, type-check, tests and build on every pull request. A pull request is merged only after all checks pass.
 
 ## Deployment
