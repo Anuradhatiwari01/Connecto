@@ -30,6 +30,9 @@ export const envSchema = z
     LIVEKIT_API_SECRET: z.string().min(32),
     // Media tokens only need to live until the client has connected.
     LIVEKIT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    // Feature flags for work that is not finished. Off unless set to "true".
+    FEATURE_MEETING_PASSCODE: z.stringbool().default(false),
+    FEATURE_WAITING_ROOM: z.stringbool().default(false),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.AUTH_JWKS_URL.startsWith('https:'), {
     path: ['AUTH_JWKS_URL'],

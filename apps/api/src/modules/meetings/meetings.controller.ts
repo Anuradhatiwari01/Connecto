@@ -12,8 +12,10 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiGoneResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -25,7 +27,9 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentPrincipal, Roles, type Principal } from '../auth';
 import { CreateMeetingDto } from './dto/create-meeting.dto';
 import { ListMeetingsQuery } from './dto/list-meetings.query';
+import { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
 import { MeetingDto, MeetingListDto } from './dto/meeting.dto';
+import { MeetingJoinService } from './meeting-join.service';
 import { MeetingsService } from './meetings.service';
 
 @ApiTags('meetings')
@@ -33,7 +37,10 @@ import { MeetingsService } from './meetings.service';
 @ApiUnauthorizedResponse({ description: 'Missing or invalid token.' })
 @Controller('meetings')
 export class MeetingsController {
-  constructor(private readonly meetings: MeetingsService) {}
+  constructor(
+    private readonly meetings: MeetingsService,
+    private readonly joinService: MeetingJoinService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -70,5 +77,26 @@ export class MeetingsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MeetingDto> {
     return this.meetings.get(principal, id);
+  }
+
+  @Post(':code/join')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Join a meeting by its code',
+    description:
+      'Checks that you are the host or an invitee, then returns a short-lived token for the meeting room. An unknown code and a meeting you were not invited to give the same 404.',
+  })
+  @ApiOkResponse({ type: JoinMeetingResponseDto })
+  @ApiNotFoundResponse({ description: 'No such meeting, or you are not the host or an invitee.' })
+  @ApiForbiddenResponse({ description: 'Wrong passcode, or the host has not admitted you.' })
+  @ApiConflictResponse({ description: 'The meeting has not opened yet.' })
+  @ApiGoneResponse({ description: 'The meeting was cancelled or has ended.' })
+  join(
+    @CurrentPrincipal() principal: Principal,
+    @Param('code') code: string,
+    @Body() body: JoinMeetingDto,
+  ): Promise<JoinMeetingResponseDto> {
+    return this.joinService.join(principal, code, body);
   }
 }
