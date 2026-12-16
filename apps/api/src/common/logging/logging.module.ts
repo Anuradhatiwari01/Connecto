@@ -18,6 +18,10 @@ export const LOG_REDACT_PATHS = [
       useFactory: (config: AppConfigService) => ({
         pinoHttp: {
           level: config.get('LOG_LEVEL', { infer: true }),
+          // Probes hit /health every few seconds. Logging each one drowns real traffic.
+          autoLogging: {
+            ignore: (req: { url?: string }) => req.url?.startsWith('/health') ?? false,
+          },
           // The request id is assigned by the Fastify adapter (see app.setup.ts)
           // and reused here, so logs, responses and error bodies share one id.
           redact: { paths: LOG_REDACT_PATHS, censor: '[redacted]' },

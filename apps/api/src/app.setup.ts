@@ -7,6 +7,7 @@ import { Logger } from 'nestjs-pino';
 
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { REQUEST_ID_HEADER, resolveRequestId } from './common/logging/request-id';
+import { setupOpenApi } from './common/openapi/setup-openapi';
 
 /** Fastify adapter that gives every request one id, returned in `x-request-id`. */
 export function createFastifyAdapter(): FastifyAdapter {
@@ -35,5 +36,6 @@ export function configureApp(app: NestFastifyApplication): void {
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost), logger));
+  setupOpenApi(app);
   app.enableShutdownHooks();
 }
