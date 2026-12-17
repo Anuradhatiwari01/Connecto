@@ -1,12 +1,6 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { AdmissionStatus, Meeting } from '@prisma/client';
+import type { AdmissionStatus } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
@@ -18,7 +12,7 @@ import {
   type MeetingWaitingLeftEvent,
   type MeetingWaitingStartedEvent,
 } from './events/meeting.events';
-import { viewerOf } from './viewer';
+import { findHostedMeeting } from './hosted-meeting';
 
 /** A decision is a compare-and-set, so a concurrent change makes it read again. */
 const DECISION_ATTEMPTS = 3;
@@ -42,7 +36,7 @@ export class WaitingRoomService {
 
   /** Who is waiting now, oldest first. Only the host may ask. */
   async list(principal: Principal, meetingId: string): Promise<WaitingListDto> {
-    const meeting = await this.findHosted(principal, meetingId);
+    const meeting = await findHostedMeeting(this.prisma, principal, meetingId);
     const rows = await this.prisma.meetingParticipant.findMany({
       where: {
         meetingId: meeting.id,
@@ -143,7 +137,7 @@ export class WaitingRoomService {
     participantId: string,
     decision: 'admitted' | 'denied',
   ): Promise<void> {
-    const meeting = await this.findHosted(principal, meetingId);
+    const meeting = await findHostedMeeting(this.prisma, principal, meetingId);
     if (meeting.status === 'cancelled' || meeting.status === 'ended') {
       throw new ConflictException(
         meeting.status === 'cancelled' ? 'The meeting was cancelled' : 'The meeting has ended',
@@ -198,30 +192,6 @@ export class WaitingRoomService {
       }
     }
     throw new ConflictException('This invitee just changed. Try again.');
-  }
-
-  /** The meeting, if the caller hosts it. An invitee gets a 403, anyone else the 404 of a meeting that is not there. */
-  private async findHosted(principal: Principal, meetingId: string): Promise<Meeting> {
-    const user = viewerOf(principal);
-    const meeting = await this.prisma.meeting.findFirst({
-      where: { id: meetingId, organizationId: user.organizationId },
-      include: {
-        participants: {
-          where: { OR: [{ userId: user.id }, { inviteEmail: user.email }] },
-          select: { id: true },
-        },
-      },
-    });
-    if (!meeting) {
-      throw new NotFoundException('Meeting not found');
-    }
-    if (meeting.hostId === user.id) {
-      return meeting;
-    }
-    if (meeting.participants.length === 0) {
-      throw new NotFoundException('Meeting not found');
-    }
-    throw new ForbiddenException('Only the host can manage the waiting room');
   }
 
   /** The change is saved already, so a failing listener is logged and never fails the request. */

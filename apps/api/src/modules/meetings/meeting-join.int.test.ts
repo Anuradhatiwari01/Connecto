@@ -162,7 +162,7 @@ describe('POST /meetings/:code/join (integration)', () => {
       });
       await h.prisma.meetingParticipant.updateMany({
         where: { meetingId: meeting.id, inviteEmail: 'guest@example.com' },
-        data: { admissionStatus: 'denied' },
+        data: { admissionStatus: 'waiting' },
       });
 
       await join(await guestToken(), meeting.joinCode).expect(200);

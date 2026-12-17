@@ -9,6 +9,8 @@ import { GuestInvitesController } from './guest-invites.controller';
 import { GuestJoinController } from './guest-join.controller';
 import { GuestJoinService } from './guest-join.service';
 import { GuestSessionService } from './guest-session.service';
+import { HostControlsController } from './host-controls.controller';
+import { HostControlsService } from './host-controls.service';
 import { JoinPolicy } from './join-policy';
 import { MeetingAccessService } from './meeting-access.service';
 import { MeetingJoinService } from './meeting-join.service';
@@ -25,12 +27,14 @@ import { WaitingRoomService } from './waiting-room.service';
     GuestJoinController,
     GuestInvitesController,
     WaitingRoomController,
+    HostControlsController,
   ],
   providers: [
     MeetingsService,
     MeetingJoinService,
     JoinPolicy,
     WaitingRoomService,
+    HostControlsService,
     GuestInviteService,
     GuestJoinService,
     GuestSessionService,
