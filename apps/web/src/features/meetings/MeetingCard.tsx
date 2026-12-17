@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { primaryButton } from '@/components/ui/button-styles';
 import { CopyLinkButton } from './CopyLinkButton';
 import { formatMeetingTime } from './format';
+import { MeetingActions } from './MeetingActions';
 import type { Meeting } from './types';
 
 /** One upcoming consultation: when it is, your part in it, and the ways to share or join it. */
@@ -35,6 +36,7 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
       </div>
       <div className="flex flex-wrap items-start gap-3">
         <CopyLinkButton url={meeting.joinUrl} title={meeting.title} />
+        <MeetingActions meeting={meeting} />
         <Link
           href={`/join/${meeting.joinCode}`}
           aria-label={`Join ${meeting.title}`}

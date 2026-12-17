@@ -8,6 +8,7 @@ import { SavedChat } from '@/features/chat';
 import {
   formatClockTime,
   formatMeetingTime,
+  MeetingActions,
   useMeetingDetails,
   type Meeting,
   type MeetingParticipant,
@@ -152,16 +153,19 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
             {meeting.isHost ? 'You hosted' : 'You were invited'}
           </span>
         </p>
-        {canJoin && (
-          <Link
-            href={`/join/${meeting.joinCode}`}
-            aria-label={`Join ${meeting.title}`}
-            className={`${primaryButton} w-fit`}
-          >
-            <Video className="size-5" aria-hidden="true" />
-            Join
-          </Link>
-        )}
+        <div className="flex flex-wrap items-start gap-3">
+          {canJoin && (
+            <Link
+              href={`/join/${meeting.joinCode}`}
+              aria-label={`Join ${meeting.title}`}
+              className={primaryButton}
+            >
+              <Video className="size-5" aria-hidden="true" />
+              Join
+            </Link>
+          )}
+          <MeetingActions meeting={meeting} />
+        </div>
       </section>
 
       <People meeting={meeting} />

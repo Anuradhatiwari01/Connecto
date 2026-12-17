@@ -38,6 +38,14 @@ export interface CreateMeetingBody {
   invitees?: string[];
 }
 
+/** PATCH /meetings/:id. Send only what changed. `invitees` is the full list after the change. */
+export interface UpdateMeetingBody {
+  title?: string;
+  /** ISO 8601 with a UTC offset. */
+  scheduledAt?: string;
+  invitees?: string[];
+}
+
 /** The part of POST /meetings/:code/join the pre-join page needs to start. The token is dropped. */
 export interface JoinCheck {
   meetingId: string;
