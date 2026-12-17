@@ -32,11 +32,18 @@ async function fetchHistory(meetingId: string, signal: AbortSignal): Promise<Cha
   return all;
 }
 
-/** The saved messages of a meeting, oldest first. Works for a meeting that has ended too. */
-export function useChatHistory(meetingId: string) {
+/**
+ * The saved messages of a meeting, oldest first, for reading after the fact. It has a key of its
+ * own and keeps nothing once it is closed. The in-call chat's cache is not a copy to read from: a
+ * message sent or received live is held by the panel, not written to that cache, so reading it
+ * back after the call (inside the app's 30 second freshness window) would miss them.
+ */
+export function useSavedChatHistory(meetingId: string) {
   return useQuery({
-    queryKey: chatKey(meetingId),
+    queryKey: ['chat', meetingId, 'saved'] as const,
     queryFn: ({ signal }) => fetchHistory(meetingId, signal),
+    staleTime: 0,
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
 }
@@ -73,7 +80,11 @@ export function useChat(meetingId: string): Chat {
   const queryClient = useQueryClient();
   const [extra, setExtra] = useState<ChatMessage[]>([]);
 
-  const history = useChatHistory(meetingId);
+  const history = useQuery({
+    queryKey: chatKey(meetingId),
+    queryFn: ({ signal }) => fetchHistory(meetingId, signal),
+    refetchOnWindowFocus: false,
+  });
 
   const add = useCallback(
     (message: ChatMessage) => setExtra((current) => mergeMessages(current, [message])),
