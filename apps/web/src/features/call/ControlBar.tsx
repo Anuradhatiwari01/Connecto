@@ -22,8 +22,6 @@ export interface ControlBarProps {
   micOn: boolean;
   cameraOn: boolean;
   sharing: boolean;
-  /** Phones and some browsers cannot share a screen. Then the button is not shown. */
-  canShare: boolean;
   panel: SidePanel | null;
   onToggleMic: () => void;
   onToggleCamera: () => void;
@@ -75,13 +73,12 @@ const active = 'bg-purple-600 text-white hover:bg-purple-700';
 
 /**
  * The floating pill under the video grid (DESIGN.md 5.5). Recording and "More" come with their own
- * features. It never wraps; on a phone the screen share button is the one that is left out.
+ * features. It never wraps.
  */
 export function ControlBar({
   micOn,
   cameraOn,
   sharing,
-  canShare,
   panel,
   onToggleMic,
   onToggleCamera,
@@ -109,14 +106,12 @@ export function ControlBar({
           className={cameraOn ? idle : off}
           onClick={onToggleCamera}
         />
-        {canShare && (
-          <IconButton
-            label={sharing ? 'Stop sharing your screen' : 'Share your screen'}
-            Icon={MonitorUp}
-            className={sharing ? active : idle}
-            onClick={onToggleShare}
-          />
-        )}
+        <IconButton
+          label={sharing ? 'Stop sharing your screen' : 'Share your screen'}
+          Icon={MonitorUp}
+          className={sharing ? active : idle}
+          onClick={onToggleShare}
+        />
         <IconButton
           label="Participants"
           Icon={Users}

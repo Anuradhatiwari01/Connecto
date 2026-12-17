@@ -38,6 +38,7 @@ const { lk, post, push, replace, router } = vi.hoisted(() => {
       state: 'connected' as string,
       participants: [] as unknown[],
       tracks: [] as unknown[],
+      shares: [] as unknown[],
       enabled: {} as Record<string, boolean>,
       toggles: {} as Record<
         string,
@@ -60,7 +61,8 @@ vi.mock('@livekit/components-react', () => ({
   StartAudio: () => null,
   useConnectionState: () => lk.state,
   useParticipants: () => lk.participants,
-  useTracks: () => lk.tracks,
+  // Called once for cameras (with placeholders) and once for screen shares (real tracks only).
+  useTracks: (sources: unknown[]) => (sources[0] === 'screen_share' ? lk.shares : lk.tracks),
   useTrackToggle: ({
     source,
     onDeviceError,
@@ -77,7 +79,9 @@ vi.mock('@livekit/components-react', () => ({
   useConnectionQualityIndicator: ({ participant }: { participant: { identity: string } }) => ({
     quality: lk.quality[participant.identity] ?? 'good',
   }),
-  VideoTrack: () => <video data-testid="video" />,
+  VideoTrack: ({ className }: { className?: string }) => (
+    <video data-testid="video" className={className} />
+  ),
 }));
 
 const CODE = 'k3mq-x7dp-2wzn-hb4a';
@@ -122,6 +126,7 @@ describe('CallScreen', () => {
     lk.enabled = {};
     lk.toggles = {};
     lk.speaking = new Set();
+    lk.shares = [];
     lk.quality = {};
     me.isMicrophoneEnabled = false;
     bob.isMicrophoneEnabled = false;
@@ -300,10 +305,15 @@ describe('CallScreen', () => {
       expect(screen.getByRole('button', { name: 'Stop sharing your screen' })).toBeInTheDocument();
     });
 
-    it('hides screen sharing in a browser that cannot do it', () => {
-      renderCall();
+    it('says screen sharing is not available, instead of a button that does nothing', async () => {
+      const { user } = renderCall();
 
-      expect(screen.queryByRole('button', { name: /screen/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Share your screen' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Screen sharing is not available in this browser',
+      );
+      expect(lk.toggles['screen_share']?.toggle).not.toHaveBeenCalled();
     });
 
     it('explains a microphone that would not start, and lets you dismiss it', async () => {
@@ -324,7 +334,7 @@ describe('CallScreen', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('says nothing when someone closes the screen share picker', async () => {
+    it('says so when the screen share picker is closed or the browser blocks it', async () => {
       vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: vi.fn() } });
       const { user } = renderCall();
       await user.click(screen.getByRole('button', { name: 'Share your screen' }));
@@ -335,6 +345,33 @@ describe('CallScreen', () => {
         ),
       );
 
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Screen sharing did not start/);
+    });
+
+    it('clears an old problem when you try again, so it does not outlive a success', async () => {
+      vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: vi.fn() } });
+      const { user } = renderCall();
+      await user.click(screen.getByRole('button', { name: 'Share your screen' }));
+      act(() =>
+        lk.toggles['screen_share']!.fail!(
+          Object.assign(new Error('x'), { name: 'NotAllowedError' }),
+        ),
+      );
+      expect(await screen.findByRole('alert')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Share your screen' }));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(lk.toggles['screen_share']!.toggle).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets you stop sharing even where starting is not possible', async () => {
+      lk.enabled = { screen_share: true };
+      const { user } = renderCall();
+
+      await user.click(screen.getByRole('button', { name: 'Stop sharing your screen' }));
+
+      expect(lk.toggles['screen_share']!.toggle).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
@@ -371,6 +408,142 @@ describe('CallScreen', () => {
       await user.click(screen.getByRole('button', { name: 'Participants' }));
       expect(screen.queryByRole('complementary', { name: 'Chat' })).not.toBeInTheDocument();
       expect(screen.getByRole('complementary', { name: 'Participants' })).toBeVisible();
+    });
+  });
+
+  describe('screen sharing', () => {
+    const shareOf = (p: FakeParticipant) => ({
+      participant: p,
+      source: 'screen_share',
+      publication: { isMuted: false },
+    });
+
+    it('keeps the grid when nobody shares', () => {
+      inCall(me, bob);
+      renderCall();
+
+      expect(screen.queryByRole('group', { name: /screen/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Participants' }).className).toContain('grid-cols-2');
+    });
+
+    it("makes someone else's screen the main view, with everyone in the side strip", () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      renderCall();
+
+      const stage = screen.getByRole('group', { name: "Bob Jones's screen" });
+      expect(within(stage).getByTestId('video').className).toContain('object-contain');
+      // Everyone, including the sharer and you, is still visible beside it.
+      expect(tileNames()).toEqual(['Alice Example (You)', 'Bob Jones']);
+      expect(screen.getByRole('list', { name: 'Participants' }).className).toContain(
+        'overflow-x-auto',
+      );
+    });
+
+    it('uses small tiles in the strip, and an opaque name tag over the shared screen', () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      const { container } = renderCall();
+
+      expect(container.querySelector('.size-16')).toBeNull();
+      expect(container.querySelectorAll('.size-10').length).toBe(2);
+      const stage = screen.getByRole('group', { name: "Bob Jones's screen" });
+      expect(stage.querySelector('.bg-purple-900.text-white')).not.toBeNull();
+    });
+
+    it('lays the strip out as a row on small screens and a column from the lg breakpoint', () => {
+      lk.shares = [shareOf(bob)];
+      inCall(me, bob);
+      renderCall();
+
+      const strip = screen.getByRole('list', { name: 'Participants' });
+      expect(strip.className).toContain('flex');
+      expect(strip.className).toContain('lg:flex-col');
+      expect(strip.className).toContain('lg:overflow-y-auto');
+      expect(strip.parentElement!.parentElement!.className).toContain(
+        'lg:grid-cols-[minmax(0,1fr)_14rem]',
+      );
+    });
+
+    it('lets keyboard users scroll the strip', () => {
+      lk.shares = [shareOf(bob)];
+      inCall(me, bob);
+      renderCall();
+
+      expect(screen.getByRole('list', { name: 'Participants' })).toHaveAttribute('tabindex', '0');
+    });
+
+    it('does not play your own screen back to you: it says you are sharing, and can stop', async () => {
+      lk.enabled = { screen_share: true };
+      lk.shares = [shareOf(me)];
+      const { user } = renderCall();
+
+      const stage = screen.getByRole('group', { name: 'Your screen' });
+      expect(within(stage).getByText('You are sharing your screen')).toBeVisible();
+      expect(within(stage).queryByTestId('video')).not.toBeInTheDocument();
+
+      await user.click(within(stage).getByRole('button', { name: 'Stop sharing' }));
+      expect(lk.toggles['screen_share']!.toggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('announces the change to screen reader users', () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      const { container } = renderCall();
+
+      expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+        'Bob Jones is sharing their screen',
+      );
+    });
+
+    it('with two shares, shows the first and lets you switch', async () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob), shareOf(me)];
+      const { user } = renderCall();
+
+      expect(screen.getByRole('group', { name: "Bob Jones's screen" })).toBeVisible();
+      const chooser = screen.getByRole('group', { name: 'Shared screens' });
+      expect(within(chooser).getByRole('button', { name: "Bob Jones's screen" })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      await user.click(within(chooser).getByRole('button', { name: 'Your screen' }));
+
+      expect(screen.getByRole('group', { name: 'Your screen' })).toBeVisible();
+    });
+
+    it('has no chooser for a single share', () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      renderCall();
+
+      expect(screen.queryByRole('group', { name: 'Shared screens' })).not.toBeInTheDocument();
+    });
+
+    it('returns to the grid when the share stops', async () => {
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      const { user } = renderCall();
+      expect(screen.getByRole('group', { name: "Bob Jones's screen" })).toBeVisible();
+
+      // LiveKit re-renders the screen when the share ends. A panel toggle stands in for that here.
+      lk.shares = [];
+      await user.click(screen.getByRole('button', { name: 'Participants' }));
+
+      expect(screen.queryByRole('group', { name: /screen/ })).not.toBeInTheDocument();
+    });
+
+    it('dims the whole view while reconnecting', () => {
+      lk.state = ConnectionState.Reconnecting;
+      inCall(me, bob);
+      lk.shares = [shareOf(bob)];
+      renderCall();
+
+      expect(
+        screen.getByRole('group', { name: "Bob Jones's screen" }).parentElement!.parentElement!
+          .className,
+      ).toContain('opacity-70');
     });
   });
 

@@ -21,14 +21,17 @@ export function describeDeviceFailure(
   return describeMediaError({ name }, device).message;
 }
 
+export const SCREEN_SHARE_UNSUPPORTED =
+  'Screen sharing is not available in this browser. Open Connecto on a computer to share your screen.';
+
 /**
- * A failed toggle from the control bar. Returns null when the person just closed the screen share
- * picker, which is a choice and not a problem.
+ * A failed toggle from the control bar. The browser reports "you closed the picker" and "something
+ * is blocking screen recording" as the same error, so the screen share message covers both.
  */
-export function describeToggleError(error: Error, device: DeviceKind | 'screen'): string | null {
+export function describeToggleError(error: Error, device: DeviceKind | 'screen'): string {
   if (device === 'screen') {
     return error.name === 'NotAllowedError'
-      ? null
+      ? 'Screen sharing did not start. You may have closed the picker, or your browser or computer is blocking screen recording. Allow it in your settings, then try again.'
       : 'We could not start screen sharing. Try again.';
   }
   return describeMediaError(error, device).message;
