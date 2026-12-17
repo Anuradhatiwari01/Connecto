@@ -3,8 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 
-import { api } from '@/features/auth/api';
 import { mergeMessages } from './messages';
+import { type ChatApi, memberChatApi, useChatTransport } from './transport';
 import type { ChatMessage, MessageList } from './types';
 import { type LiveStatus, useChatSocket } from './use-chat-socket';
 
@@ -15,7 +15,11 @@ const MAX_PAGES = 50;
 export const chatKey = (meetingId: string) => ['chat', meetingId, 'messages'] as const;
 
 /** The whole history, oldest first. The API serves it in pages. */
-async function fetchHistory(meetingId: string, signal: AbortSignal): Promise<ChatMessage[]> {
+async function fetchHistory(
+  api: ChatApi,
+  meetingId: string,
+  signal: AbortSignal,
+): Promise<ChatMessage[]> {
   const base = `/meetings/${encodeURIComponent(meetingId)}/messages`;
   let all: ChatMessage[] = [];
   let cursor: string | null = null;
@@ -39,9 +43,10 @@ async function fetchHistory(meetingId: string, signal: AbortSignal): Promise<Cha
  * back after the call (inside the app's 30 second freshness window) would miss them.
  */
 export function useSavedChatHistory(meetingId: string) {
+  const api = useChatTransport()?.api ?? memberChatApi;
   return useQuery({
     queryKey: ['chat', meetingId, 'saved'] as const,
-    queryFn: ({ signal }) => fetchHistory(meetingId, signal),
+    queryFn: ({ signal }) => fetchHistory(api, meetingId, signal),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -60,7 +65,7 @@ export interface Chat {
   send: ReturnType<typeof useSendMessage>;
 }
 
-function useSendMessage(meetingId: string, add: (message: ChatMessage) => void) {
+function useSendMessage(api: ChatApi, meetingId: string, add: (message: ChatMessage) => void) {
   return useMutation({
     mutationFn: (text: string) =>
       api.post<ChatMessage>(`/meetings/${encodeURIComponent(meetingId)}/messages`, { text }),
@@ -78,11 +83,12 @@ function useSendMessage(meetingId: string, add: (message: ChatMessage) => void) 
  */
 export function useChat(meetingId: string): Chat {
   const queryClient = useQueryClient();
+  const api = useChatTransport()?.api ?? memberChatApi;
   const [extra, setExtra] = useState<ChatMessage[]>([]);
 
   const history = useQuery({
     queryKey: chatKey(meetingId),
-    queryFn: ({ signal }) => fetchHistory(meetingId, signal),
+    queryFn: ({ signal }) => fetchHistory(api, meetingId, signal),
     refetchOnWindowFocus: false,
   });
 
@@ -96,7 +102,7 @@ export function useChat(meetingId: string): Chat {
   );
 
   const live = useChatSocket({ meetingId, onMessage: add, onJoined: reload });
-  const send = useSendMessage(meetingId, add);
+  const send = useSendMessage(api, meetingId, add);
 
   const messages = useMemo(() => mergeMessages(history.data ?? [], extra), [history.data, extra]);
 

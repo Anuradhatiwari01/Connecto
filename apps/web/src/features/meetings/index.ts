@@ -4,3 +4,5 @@ export { toLocalInput } from './create-meeting-form';
 export { MeetingActions } from './MeetingActions';
 export { useMeetingDetails, usePastMeetings } from './use-meetings';
 export type { Meeting, MeetingParticipant, MeetingStatus } from './types';
+export { PreJoinPanel, type PreJoinChoices } from './prejoin/PreJoinPanel';
+export { describeJoinProblem, type JoinProblem } from './join-problem';

@@ -4,6 +4,7 @@ import { ArrowDown, Loader2, Send } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { useCurrentUser } from '@/features/auth/current-user';
+import { useChatTransport } from './transport';
 import {
   checkDraft,
   COUNTER_FROM,
@@ -222,6 +223,7 @@ function Composer({
  * panel it is put in, and only the message list scrolls.
  */
 export function ChatPanel({ meetingId }: { meetingId: string }) {
+  const transport = useChatTransport();
   const user = useCurrentUser();
   const chat = useChat(meetingId);
   const { send } = chat;
@@ -254,7 +256,11 @@ export function ChatPanel({ meetingId }: { meetingId: string }) {
         </div>
       ) : (
         // Mounted only once the history is in, so screen readers do not read it all out as new.
-        <MessageLog messages={chat.messages} ownId={user?.id} timeZone={user?.timezone} />
+        <MessageLog
+          messages={chat.messages}
+          ownId={transport ? transport.selfId : user?.id}
+          timeZone={transport ? transport.timeZone : user?.timezone}
+        />
       )}
 
       <Composer

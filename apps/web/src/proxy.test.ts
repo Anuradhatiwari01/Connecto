@@ -24,12 +24,16 @@ describe('proxy', () => {
     expect(response.headers.get('x-middleware-next')).toBe('1');
   });
 
-  it.each(['/auth/login', '/auth/callback', '/auth/token', '/signed-out', '/api/meetings'])(
-    'lets %s through with no session',
-    (path) => {
-      expect(call(path).headers.get('x-middleware-next')).toBe('1');
-    },
-  );
+  it.each([
+    '/auth/login',
+    '/auth/callback',
+    '/auth/token',
+    '/signed-out',
+    '/api/meetings',
+    '/join/guest/abc',
+  ])('lets %s through with no session', (path) => {
+    expect(call(path).headers.get('x-middleware-next')).toBe('1');
+  });
 
   it.each([
     '/',
@@ -40,6 +44,9 @@ describe('proxy', () => {
     '/auth-admin',
     '/signed-outside',
     '/apiary',
+    '/join/k3mq-x7dp-2wzn-hb4a',
+    '/join/guest',
+    '/join/guestx/abc',
   ])('guards %s', (path) => {
     expect(call(path).status).toBe(307);
   });
