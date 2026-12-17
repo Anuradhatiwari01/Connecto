@@ -518,8 +518,9 @@ This is an engineering view, not legal advice. Get legal review for compliance b
 | Phase | Scope | Stack additions |
 |---|---|---|
 | 1. Foundation (weeks 1 to 2) | Monorepo, Docker Compose, Prisma schema, auth, meetings API, token endpoint | NestJS, Fastify, Prisma, PostgreSQL, Redis |
-| 2. MVP (weeks 3 to 6) | Web client with the `DESIGN.md` layout, join flow, video grid, controls, chat, webhooks, meeting history | Next.js, Tailwind, LiveKit Cloud, WebSocket gateway |
-| 3. Product (weeks 7 to 12) | Scheduling, waiting room, recording, host controls, notes, goal tracker, transcriptions, notifications, mobile app | BullMQ workers, S3, egress, Flutter or React Native |
+| 2. MVP (weeks 3 to 6, complete) | Web client with the `DESIGN.md` layout, join flow, video grid, controls, chat, webhooks, meeting history, end-to-end and accessibility tests | Next.js, Tailwind, LiveKit Cloud, WebSocket gateway, Playwright, axe |
+| 3. Product (weeks 7 to 12) | Scheduling (edit, reschedule, cancel), guest join, waiting room, recording, host controls, notes, goal tracker, transcriptions, notifications, mobile app | BullMQ workers, S3, egress, Flutter or React Native |
+| Feature Improvement Release 1 (after phase 3) | Phase 2 items left out on purpose: chat read receipts, typing indicator, emoji, attachments and rich text, pin and spotlight, raise hand and reactions, background blur, passcode creation, history search and filter. See PRD section 10.1 | Emoji picker, MediaPipe |
 | 4. Scale | Self-hosted multi-region media, admin analytics, SSO, SIP, webinar mode, optional E2EE, AI summaries | Kubernetes media pools, ClickHouse, OpenSearch, transcription workers |
 
 ## 12. Risks and mitigations
