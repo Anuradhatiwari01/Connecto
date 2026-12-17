@@ -1,3 +1,4 @@
+import { HOST_CAMERA_OFF_REQUEST_TOPIC } from '@connecto/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -5,12 +6,14 @@ import {
   ConnectionState,
   DisconnectReason,
   MediaDeviceFailure,
+  ParticipantEvent,
+  RoomEvent,
 } from 'livekit-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api/errors';
 import { renderApp } from '@/testing/app-render';
-import { cameraRef, FakeParticipant } from '@/testing/fake-livekit';
+import { cameraRef, FakeParticipant, FakeRoom } from '@/testing/fake-livekit';
 import { CallScreen } from './CallScreen';
 import { useCallSession, type CallSession } from './session-store';
 
@@ -41,6 +44,7 @@ const { lk, get, post, push, replace, router } = vi.hoisted(() => {
     lk: {
       roomProps: {} as unknown as RoomProps,
       state: 'connected' as string,
+      room: undefined as unknown,
       participants: [] as unknown[],
       tracks: [] as unknown[],
       shares: [] as unknown[],
@@ -73,6 +77,7 @@ vi.mock('@livekit/components-react', () => ({
   RoomAudioRenderer: () => null,
   StartAudio: () => null,
   useConnectionState: () => lk.state,
+  useRoomContext: () => lk.room,
   useParticipants: () => lk.participants,
   // Called once for cameras (with placeholders) and once for screen shares (real tracks only).
   useTracks: (sources: unknown[]) => (sources[0] === 'screen_share' ? lk.shares : lk.tracks),
@@ -138,6 +143,7 @@ describe('CallScreen', () => {
     get.mockReset().mockResolvedValue({ items: [] });
     fake.reset();
     lk.state = ConnectionState.Connected;
+    lk.room = new FakeRoom(me);
     lk.enabled = {};
     lk.toggles = {};
     lk.speaking = new Set();
@@ -704,6 +710,17 @@ describe('CallScreen', () => {
       expect(await screen.findByRole('heading', { name: 'You were disconnected' })).toBeVisible();
     });
 
+    it('tells someone the host removed, with no way to rejoin', async () => {
+      renderCall();
+
+      act(() => lk.roomProps.onDisconnected(DisconnectReason.PARTICIPANT_REMOVED));
+
+      expect(
+        await screen.findByRole('heading', { name: 'You were removed from the consultation' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('link', { name: 'Rejoin' })).not.toBeInTheDocument();
+    });
+
     it('ignores the disconnect that pressing Leave itself causes', async () => {
       renderCall();
 
@@ -768,6 +785,108 @@ describe('CallScreen', () => {
 
       expect(get).not.toHaveBeenCalled();
       expect(fake.handlers.size).toBe(0);
+    });
+  });
+
+  describe('host controls', () => {
+    const room = () => lk.room as FakeRoom;
+    beforeEach(() => inCall(me, bob));
+
+    it('lets the host act on another person, through the API', async () => {
+      post.mockResolvedValue(undefined);
+      const { user } = renderCall({ role: 'host' });
+      await user.click(screen.getByRole('button', { name: 'Participants' }));
+
+      await user.click(screen.getByRole('button', { name: 'Actions for Bob Jones' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Mute' }));
+      await user.click(screen.getByRole('button', { name: 'Actions for Bob Jones' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Ask to turn camera off' }));
+      await user.click(screen.getByRole('button', { name: 'Actions for Bob Jones' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Remove from call' }));
+      expect(post).not.toHaveBeenCalledWith('/meetings/m1/participants/bob/remove');
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }),
+      );
+
+      expect(post.mock.calls.map(([path]) => path)).toEqual([
+        '/meetings/m1/participants/bob/mute',
+        '/meetings/m1/participants/bob/request-camera-off',
+        '/meetings/m1/participants/bob/remove',
+      ]);
+    });
+
+    it('says so when the server did not do it', async () => {
+      post.mockRejectedValue(new ApiError(503, 'The media server could not be reached.'));
+      const { user } = renderCall({ role: 'host' });
+      await user.click(screen.getByRole('button', { name: 'Participants' }));
+
+      await user.click(screen.getByRole('button', { name: 'Actions for Bob Jones' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Mute' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('That did not go through');
+    });
+
+    it('never shows the menu to someone who is not the host', async () => {
+      const { user } = renderCall({ role: 'participant' });
+
+      await user.click(screen.getByRole('button', { name: 'Participants' }));
+
+      expect(screen.getByRole('complementary', { name: 'Participants' })).toHaveTextContent(
+        'Bob Jones',
+      );
+      expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
+    });
+
+    it('tells a participant the host muted them, and lets them unmute', async () => {
+      const { user } = renderCall({ role: 'participant' });
+
+      act(() =>
+        room().localParticipant.emit(ParticipantEvent.TrackMuted, { source: 'microphone' }),
+      );
+
+      expect(screen.getByRole('status')).toHaveTextContent('The host turned off your microphone');
+      await user.click(screen.getByRole('button', { name: 'Turn on microphone' }));
+      expect(lk.toggles['microphone']!.toggle).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('does not take their own mute button for the host', async () => {
+      lk.enabled = { microphone: true };
+      let finish = () => {};
+      lk.toggles['microphone'] = {
+        toggle: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))),
+      };
+      const { user } = renderCall({ role: 'participant' });
+
+      // LiveKit reports the mute while the toggle is still working.
+      await user.click(screen.getByRole('button', { name: 'Mute microphone' }));
+      act(() =>
+        room().localParticipant.emit(ParticipantEvent.TrackMuted, { source: 'microphone' }),
+      );
+      await act(async () => finish());
+
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('tells a participant the host asked them to turn their camera off', async () => {
+      lk.enabled = { camera: true };
+      const { user } = renderCall({ role: 'participant' });
+
+      act(() =>
+        room().emit(
+          RoomEvent.DataReceived,
+          new Uint8Array(),
+          undefined,
+          undefined,
+          HOST_CAMERA_OFF_REQUEST_TOPIC,
+        ),
+      );
+
+      const notice = screen.getByRole('status');
+      expect(notice).toHaveTextContent('asked you to turn your camera off');
+      await user.click(within(notice).getByRole('button', { name: 'Turn off camera' }));
+      expect(lk.toggles['camera']!.toggle).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
   });
 });
