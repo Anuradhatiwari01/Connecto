@@ -7,7 +7,7 @@ import {
   unsupportedError,
   type DeviceKind,
   type DeviceProblem,
-} from './media-errors';
+} from '@/lib/media/errors';
 
 export interface DeviceOption {
   deviceId: string;

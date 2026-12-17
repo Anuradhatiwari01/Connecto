@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeMediaError, unsupportedError } from './media-errors';
+import { describeMediaError, unsupportedError } from './errors';
 
 const named = (name: string) => ({ name });
 

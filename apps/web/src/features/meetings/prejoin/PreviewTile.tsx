@@ -3,6 +3,7 @@
 import { Mic, MicOff } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
+import { NameTag } from '@/components/ui/name-tag';
 import { cn } from '@/lib/utils';
 
 /**
@@ -47,11 +48,7 @@ export function PreviewTile({
           <span className="sr-only">Your camera is off</span>
         </div>
       )}
-      <div className="absolute bottom-2.5 left-2.5 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-lg bg-name-tag px-2.5 py-1 text-sm font-semibold text-white">
-        {micMuted && <MicOff className="size-4 shrink-0" aria-hidden="true" />}
-        <span className="truncate">{name ?? 'You'}</span>
-        {micMuted && <span className="sr-only">, microphone off</span>}
-      </div>
+      <NameTag name={name ?? 'You'} micMuted={micMuted} />
     </div>
   );
 }

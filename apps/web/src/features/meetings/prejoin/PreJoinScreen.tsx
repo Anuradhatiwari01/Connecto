@@ -80,6 +80,7 @@ export function PreJoinScreen({ code, meetingId }: { code: string; meetingId: st
           token: response.token,
           url: response.url,
           roomName: response.roomName,
+          title: details.data?.title,
           expiresAt: response.expiresAt,
           micEnabled: micOn,
           cameraEnabled: cameraOn,
