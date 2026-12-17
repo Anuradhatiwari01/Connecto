@@ -28,7 +28,9 @@ describe('session cookie', () => {
   it('is refused when tampered with', async () => {
     const value = await sealSession({ refreshToken: 'r' });
     const parts = value.split('.');
-    parts[3] = `${parts[3]?.slice(0, -2)}AA`;
+    // The first character always carries data. The last ones can end in unused bits, or already be "AA".
+    const ciphertext = parts[3] ?? '';
+    parts[3] = `${ciphertext.startsWith('A') ? 'B' : 'A'}${ciphertext.slice(1)}`;
 
     expect(await openSession(parts.join('.'))).toBeNull();
   });
