@@ -23,6 +23,8 @@ export interface ControlBarProps {
   cameraOn: boolean;
   sharing: boolean;
   panel: SidePanel | null;
+  /** Hosts only: people waiting to be admitted. Shown on the Participants button. */
+  waitingCount?: number;
   onToggleMic: () => void;
   onToggleCamera: () => void;
   onToggleShare: () => void;
@@ -32,13 +34,14 @@ export interface ControlBarProps {
 }
 
 const circle =
-  'grid size-12 shrink-0 place-items-center rounded-full transition-colors duration-150 disabled:opacity-50';
+  'relative grid size-12 shrink-0 place-items-center rounded-full transition-colors duration-150 disabled:opacity-50';
 
 function IconButton({
   label,
   Icon,
   className,
   pressed,
+  badge,
   onClick,
 }: {
   label: string;
@@ -46,6 +49,8 @@ function IconButton({
   className: string;
   /** For buttons that open or close something. Mic and camera say their state in their label. */
   pressed?: boolean;
+  /** A count shown on the corner. It is part of the label, so it is hidden from screen readers. */
+  badge?: number;
   onClick: () => void;
 }) {
   return (
@@ -59,6 +64,14 @@ function IconButton({
           className={cn(circle, className)}
         >
           <Icon className="size-6" aria-hidden="true" />
+          {badge ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-xs font-bold text-white"
+            >
+              {badge}
+            </span>
+          ) : null}
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
@@ -80,6 +93,7 @@ export function ControlBar({
   cameraOn,
   sharing,
   panel,
+  waitingCount = 0,
   onToggleMic,
   onToggleCamera,
   onToggleShare,
@@ -113,7 +127,8 @@ export function ControlBar({
           onClick={onToggleShare}
         />
         <IconButton
-          label="Participants"
+          label={waitingCount > 0 ? `Participants, ${waitingCount} waiting` : 'Participants'}
+          badge={waitingCount}
           Icon={Users}
           pressed={panel === 'participants'}
           className={panel === 'participants' ? active : idle}

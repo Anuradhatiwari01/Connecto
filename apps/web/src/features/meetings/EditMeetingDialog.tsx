@@ -20,7 +20,7 @@ import {
   type CreateMeetingValues,
 } from './create-meeting-form';
 import { messageForChangeMeetingError } from './meeting-errors';
-import { InviteesField, TimeField, TitleField } from './MeetingFields';
+import { InviteesField, TimeField, TitleField, WaitingRoomField } from './MeetingFields';
 import type { Meeting } from './types';
 import { useUpdateMeeting } from './use-meetings';
 
@@ -80,7 +80,7 @@ function EditForm({ meeting, onDone }: { meeting: Meeting; onDone: () => void })
         Edit consultation
       </DialogTitle>
       <DialogDescription className="mt-2 text-base text-ink">
-        Change the title, the time or who is invited.
+        Change the title, the time, who is invited or the waiting room.
       </DialogDescription>
 
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
@@ -93,6 +93,8 @@ function EditForm({ meeting, onDone }: { meeting: Meeting; onDone: () => void })
           errors={errors}
           hint="Someone who is already in the room cannot be removed."
         />
+
+        <WaitingRoomField register={register} />
 
         {requestError && (
           <p role="alert" className="text-sm font-medium text-danger">

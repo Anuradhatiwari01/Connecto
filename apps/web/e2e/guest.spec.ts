@@ -1,45 +1,8 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { expectNoAccessibilityViolations } from './support/a11y';
+import { guestContext, makeGuestLink } from './support/guest';
 import { joinCall, openChat } from './support/steps';
-
-const GUEST_EMAIL = 'guest-e2e@example.com';
-const EMPTY_STATE = { cookies: [], origins: [] };
-
-/**
- * A guest's own browser: no session, and the fake camera and microphone. A context made with
- * `browser.newContext()` does not get the project's settings, so they are set here.
- */
-function guestContext(browser: Browser, viewport = { width: 1280, height: 720 }) {
-  return browser.newContext({
-    storageState: EMPTY_STATE,
-    permissions: ['camera', 'microphone'],
-    viewport,
-  });
-}
-
-/** What the host's browser does through the API: a meeting for an invitee with no account, and a link. */
-async function makeGuestLink(page: Page, title: string) {
-  const { accessToken } = (await (await page.request.get('/auth/token')).json()) as {
-    accessToken: string;
-  };
-  const headers = { authorization: `Bearer ${accessToken}` };
-  const meeting = (await (
-    await page.request.post('/api/meetings', { headers, data: { title, invitees: [GUEST_EMAIL] } })
-  ).json()) as { id: string; joinCode: string };
-  const invite = await page.request.post(`/api/meetings/${meeting.id}/guest-invites`, {
-    headers,
-    data: { email: GUEST_EMAIL },
-  });
-  expect(invite.ok()).toBe(true);
-  const { token } = (await invite.json()) as { token: string };
-  const revoke = () =>
-    page.request.post(`/api/meetings/${meeting.id}/guest-invites/revoke`, {
-      headers,
-      data: { email: GUEST_EMAIL },
-    });
-  return { meeting, token, revoke };
-}
 
 async function guestJoinsCall(page: Page, token: string, name: string) {
   await page.goto(`/join/guest/${token}`);

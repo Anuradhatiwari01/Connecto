@@ -42,6 +42,7 @@ export function makeMeeting(overrides: Partial<Meeting> = {}): Meeting {
     startedAt: null,
     endedAt: null,
     durationSeconds: null,
+    waitingRoomEnabled: false,
     participants: [],
     ...overrides,
   };

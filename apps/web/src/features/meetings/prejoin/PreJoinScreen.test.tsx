@@ -13,6 +13,7 @@ vi.mock('@/features/auth/api', () => ({ api: { get, post } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 const CODE = 'k3mq-x7dp-2wzn-hb4a';
+const onWaiting = vi.fn();
 const joined = {
   token: 'room-token',
   url: 'wss://media.example.com',
@@ -20,13 +21,14 @@ const joined = {
   expiresAt: '2026-12-17T12:05:00.000Z',
   meetingId: 'm1',
   role: 'participant' as const,
+  status: 'admitted' as const,
 };
 
 let media: ReturnType<typeof installFakeMedia>;
 
 async function renderReady() {
   const user = userEvent.setup();
-  const view = renderApp(<PreJoinScreen code={CODE} meetingId="m1" />);
+  const view = renderApp(<PreJoinScreen code={CODE} meetingId="m1" onWaiting={onWaiting} />);
   await waitFor(() => expect(screen.getByRole('button', { name: /Microphone/ })).toBeEnabled());
   await screen.findByLabelText('Camera');
   return { user, ...view };
@@ -114,6 +116,17 @@ describe('PreJoinScreen', () => {
     expect(videoTrack.stop).toHaveBeenCalled();
   });
 
+  it('does not start the call when the host has not let them in yet: it hands over to the waiting screen', async () => {
+    post.mockResolvedValue({ status: 'waiting', meetingId: 'm1' });
+    const { user } = await renderReady();
+
+    await user.click(screen.getByRole('button', { name: 'Join now' }));
+
+    await waitFor(() => expect(onWaiting).toHaveBeenCalledTimes(1));
+    expect(push).not.toHaveBeenCalled();
+    expect(useCallSession.getState().session).toBeNull();
+  });
+
   it('joins: asks the API for a fresh token, hands it and the choices to the call, releases the devices, and goes to the call', async () => {
     post.mockResolvedValue(joined);
     const { user } = await renderReady();
@@ -184,7 +197,7 @@ describe('PreJoinScreen', () => {
     media.failWith.video = domError('NotAllowedError');
     post.mockResolvedValue(joined);
     const user = userEvent.setup();
-    renderApp(<PreJoinScreen code={CODE} meetingId="m1" />);
+    renderApp(<PreJoinScreen code={CODE} meetingId="m1" onWaiting={onWaiting} />);
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/Camera access is blocked.*address bar or settings/);
@@ -204,7 +217,7 @@ describe('PreJoinScreen', () => {
   it('recovers from a missing camera with Try camera again', async () => {
     media.failWith.video = domError('NotFoundError');
     const user = userEvent.setup();
-    renderApp(<PreJoinScreen code={CODE} meetingId="m1" />);
+    renderApp(<PreJoinScreen code={CODE} meetingId="m1" onWaiting={onWaiting} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Camera not found/);
     delete media.failWith.video;
 
@@ -216,7 +229,7 @@ describe('PreJoinScreen', () => {
 
   it('works with no camera and no microphone at all, and says so without a retry that cannot help', async () => {
     media.uninstall();
-    renderApp(<PreJoinScreen code={CODE} meetingId="m1" />);
+    renderApp(<PreJoinScreen code={CODE} meetingId="m1" onWaiting={onWaiting} />);
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts).toHaveLength(2);
@@ -232,7 +245,7 @@ describe('PreJoinScreen', () => {
   });
 
   it('uses the signed-in name on the tile', async () => {
-    renderApp(<PreJoinScreen code={CODE} meetingId="m1" />, {
+    renderApp(<PreJoinScreen code={CODE} meetingId="m1" onWaiting={onWaiting} />, {
       user: { ...host, name: 'Steve Rogers' },
     });
 

@@ -54,6 +54,8 @@ export default defineConfig({
       url: 'http://127.0.0.1:4000/health/live',
       reuseExistingServer: !inCi,
       timeout: 60_000,
+      // The waiting room is off by default; the specs turn it on per meeting.
+      env: { FEATURE_WAITING_ROOM: 'true' },
     },
     {
       command: 'pnpm --filter @connecto/web start',

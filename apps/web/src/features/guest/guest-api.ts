@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api/errors';
 
 /** Mirrors the API's GuestJoinResponseDto. */
 export interface GuestJoinResponse {
+  status: 'admitted';
   /** LiveKit access token for this one room, valid for a few minutes. */
   token: string;
   url: string;
@@ -18,6 +19,16 @@ export interface GuestJoinResponse {
   participantId: string;
 }
 
+/** Mirrors the API's GuestWaitingDto (HTTP 202): the host has not let the guest in yet. */
+export interface GuestWaiting {
+  status: 'waiting';
+  meetingId: string;
+  /** Opens the waiting-room socket event, and the chat once admitted. */
+  guestToken: string;
+  guestTokenExpiresAt: string;
+  participantId: string;
+}
+
 function asBody(value: unknown): ApiErrorBody | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { statusCode, message } = value as Partial<ApiErrorBody>;
@@ -28,13 +39,14 @@ function asBody(value: unknown): ApiErrorBody | undefined {
 
 /**
  * Joins with an invite token. This route is public: there is no session to attach, and the token
- * and the name go in the body, never the address or the logs of this app.
+ * and the name go in the body, never the address or the logs of this app. The answer is either
+ * a way into the room or, if the host has a waiting room, "waiting" with no media token.
  */
 export async function joinAsGuest(
   inviteToken: string,
   name: string,
   signal?: AbortSignal,
-): Promise<GuestJoinResponse> {
+): Promise<GuestJoinResponse | GuestWaiting> {
   let response: Response;
   try {
     response = await fetch('/api/meetings/join/guest', {
@@ -49,12 +61,7 @@ export async function joinAsGuest(
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
   }
-  // 202 means the host has not admitted the guest yet and there is no media token. Until the
-  // waiting-room screens exist, it reads like the members' "waiting" answer.
-  if (response.status === 202) {
-    throw new ApiError(403, 'Waiting for the host to admit you');
-  }
-  if (response.ok) return (await response.json()) as GuestJoinResponse;
+  if (response.ok) return (await response.json()) as GuestJoinResponse | GuestWaiting;
   const body = asBody(await response.json().catch(() => null));
   throw new ApiError(response.status, body?.message ?? 'Something went wrong. Try again.', body);
 }

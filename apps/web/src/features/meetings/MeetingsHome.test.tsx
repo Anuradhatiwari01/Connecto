@@ -143,6 +143,25 @@ describe('MeetingsHome', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('asks for a waiting room only when the host switches it on', async () => {
+    post.mockResolvedValue(makeMeeting({ waitingRoomEnabled: true }));
+    const user = userEvent.setup();
+    renderApp(<MeetingsHome />);
+    await screen.findByText(/No upcoming/);
+
+    await user.click(screen.getByRole('button', { name: 'Start now' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New consultation' });
+    const toggle = within(dialog).getByRole('checkbox', { name: /Use a waiting room/ });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await user.click(within(dialog).getByRole('button', { name: 'Start consultation' }));
+
+    expect(post).toHaveBeenCalledWith('/meetings', {
+      title: "Alice's Video Consultation",
+      waitingRoomEnabled: true,
+    });
+  });
+
   it('shows what the API says is wrong and keeps the form filled in', async () => {
     post.mockRejectedValue(new ApiError(403, 'raw'));
     const user = userEvent.setup();

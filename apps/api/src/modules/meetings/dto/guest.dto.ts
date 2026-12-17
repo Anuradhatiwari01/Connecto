@@ -69,9 +69,6 @@ export class GuestJoinDto {
 }
 
 export class GuestJoinResponseDto extends JoinMeetingResponseDto {
-  @ApiProperty({ enum: ['admitted'] })
-  status!: 'admitted';
-
   @ApiProperty({
     description:
       'The guest session credential. Send it as a bearer token to the chat of this meeting, which is all it opens. Not the invite token.',

@@ -2,7 +2,14 @@ import { ApiError } from '@/lib/api/errors';
 import { formatMeetingTime } from './format';
 
 export type JoinProblemKind =
-  'not-found' | 'too-early' | 'cancelled' | 'ended' | 'not-admitted' | 'offline' | 'unavailable';
+  | 'not-found'
+  | 'too-early'
+  | 'cancelled'
+  | 'ended'
+  | 'not-admitted'
+  | 'denied'
+  | 'offline'
+  | 'unavailable';
 
 export interface JoinProblem {
   kind: JoinProblemKind;
@@ -14,6 +21,11 @@ export interface JoinProblem {
 }
 
 const OPENS_AT = /opens at (\S+)/i;
+/** The API's words when the host refused someone from the waiting room. */
+const DENIED = /did not admit/i;
+
+/** The refusal the API gives, for the places that learn of a denial over the socket instead. */
+export const DENIED_MESSAGE = 'The host did not admit you to this meeting';
 
 /**
  * Turns a failed join into words a person can act on. The API answers an unknown code and a
@@ -65,6 +77,14 @@ export function describeJoinProblem(error: unknown): JoinProblem {
             canRetry: false,
           };
     case 403:
+      if (DENIED.test(error.message)) {
+        return {
+          kind: 'denied',
+          title: 'The host did not let you in',
+          message: 'Ask the host if you should be in this consultation.',
+          canRetry: false,
+        };
+      }
       return {
         kind: 'not-admitted',
         title: 'You cannot enter yet',

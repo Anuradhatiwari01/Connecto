@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
 
+import { openSocket } from '@/lib/realtime/open-socket';
 import { memberChatToken, useChatTransport } from './transport';
 import type { Ack, ChatMessage } from './types';
 
@@ -13,17 +13,6 @@ import type { Ack, ChatMessage } from './types';
  * - unavailable: connected, but the server will not let this person into the room
  */
 export type LiveStatus = 'connecting' | 'live' | 'reconnecting' | 'unavailable';
-
-/** Waits between manual reconnects, for the cases the Socket.IO client does not retry by itself. */
-const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
-
-/**
- * Where the Socket.IO server is. The browser connects to it directly (Next cannot proxy a
- * WebSocket upgrade), and the API allows only the web app's own origin.
- */
-export function realtimeUrl(): string {
-  return process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://localhost:4000';
-}
 
 function isChatMessage(value: unknown): value is ChatMessage {
   if (typeof value !== 'object' || value === null) return false;
@@ -64,49 +53,20 @@ export function useChatSocket({
 
   useEffect(() => {
     let stopped = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let attempts = 0;
-    let freshToken = false;
 
-    const socket = io(realtimeUrl(), {
-      path: '/ws',
-      // Socket.IO would start with long polling. WebSocket only, as ADR-014 advises.
-      transports: ['websocket'],
-      // A function, so every (re)connection asks for a token that is still valid.
-      auth: (send) => {
-        const forceRefresh = freshToken;
-        freshToken = false;
-        getToken({ forceRefresh }).then(
-          (token) => send({ token }),
-          // No token: the server refuses, and the status shows it. REST calls handle sign-in.
-          () => send({}),
-        );
+    const { socket, close } = openSocket(getToken, {
+      onConnect: () => {
+        socket.emit('meeting.join', { meetingId }, (ack: Ack<{ meetingId: string }>) => {
+          if (stopped) return;
+          if (ack?.ok) {
+            setStatus('live');
+            handlers.current.onJoined();
+          } else {
+            setStatus('unavailable');
+          }
+        });
       },
-    });
-
-    // The client retries lost connections itself. It does not retry when the server closed the
-    // connection (the token ran out) or refused it, so those are retried here, slowly.
-    const retryLater = () => {
-      if (stopped || retryTimer) return;
-      const delay = RETRY_DELAYS_MS[Math.min(attempts, RETRY_DELAYS_MS.length - 1)]!;
-      attempts += 1;
-      retryTimer = setTimeout(() => {
-        retryTimer = undefined;
-        if (!stopped) socket.connect();
-      }, delay);
-    };
-
-    socket.on('connect', () => {
-      socket.emit('meeting.join', { meetingId }, (ack: Ack<{ meetingId: string }>) => {
-        if (stopped) return;
-        if (ack?.ok) {
-          attempts = 0;
-          setStatus('live');
-          handlers.current.onJoined();
-        } else {
-          setStatus('unavailable');
-        }
-      });
+      onLost: () => setStatus('reconnecting'),
     });
 
     socket.on('chat.message', (message: unknown) => {
@@ -115,30 +75,9 @@ export function useChatSocket({
       }
     });
 
-    socket.on('auth.expired', () => {
-      freshToken = true;
-    });
-
-    socket.on('disconnect', (reason) => {
-      if (stopped) return;
-      setStatus('reconnecting');
-      if (reason === 'io server disconnect') retryLater();
-    });
-
-    socket.on('connect_error', (error) => {
-      if (stopped) return;
-      setStatus('reconnecting');
-      if (!socket.active) {
-        if (error.message === 'unauthorized') freshToken = true;
-        retryLater();
-      }
-    });
-
     return () => {
       stopped = true;
-      clearTimeout(retryTimer);
-      socket.removeAllListeners();
-      socket.disconnect();
+      close();
     };
   }, [meetingId, getToken]);
 

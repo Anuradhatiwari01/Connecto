@@ -19,19 +19,19 @@ describe('POST /meetings/:code/join with the waiting room flag on (integration)'
       where: { meetingId, inviteEmail: 'guest@example.com' },
     });
 
-  it('puts a new invitee in the waiting room and refuses the token', async () => {
+  it('puts a new invitee in the waiting room and answers 202 without a token', async () => {
     const meeting = await createMeeting({ waitingRoomEnabled: true });
-    const response = await join(await guestToken(), meeting.joinCode).expect(403);
+    const response = await join(await guestToken(), meeting.joinCode).expect(202);
 
-    expect(response.body.message).toBe('Waiting for the host to admit you');
+    expect(response.body).toMatchObject({ status: 'waiting', meetingId: meeting.id });
     expect((await guestEntry(meeting.id)).admissionStatus).toBe('waiting');
   });
 
-  it('keeps refusing while waiting', async () => {
+  it('keeps answering waiting while waiting', async () => {
     const meeting = await createMeeting({ waitingRoomEnabled: true });
     const guest = await guestToken();
-    await join(guest, meeting.joinCode).expect(403);
-    await join(guest, meeting.joinCode).expect(403);
+    await join(guest, meeting.joinCode).expect(202);
+    await join(guest, meeting.joinCode).expect(202);
   });
 
   it('lets an admitted invitee in', async () => {

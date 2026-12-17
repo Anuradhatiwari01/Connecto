@@ -15,11 +15,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Public } from '../auth';
 import { GuestJoinDto, GuestJoinResponseDto, GuestWaitingDto } from './dto/guest.dto';
 import { GuestJoinService } from './guest-join.service';
-
-/** The one thing the controller needs from the reply object, kept framework-neutral. */
-interface StatusReply {
-  code(statusCode: number): unknown;
-}
+import type { StatusReply } from './status-reply';
 
 @ApiTags('meetings')
 @Controller('meetings/join')

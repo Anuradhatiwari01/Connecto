@@ -9,8 +9,10 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
@@ -29,11 +31,12 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentPrincipal, Roles, type Principal } from '../auth';
 import { CreateMeetingDto } from './dto/create-meeting.dto';
 import { ListMeetingsQuery } from './dto/list-meetings.query';
-import { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
+import { JoinMeetingDto, JoinMeetingResponseDto, MemberWaitingDto } from './dto/join-meeting.dto';
 import { MeetingDto, MeetingListDto } from './dto/meeting.dto';
 import { UpdateMeetingDto } from './dto/update-meeting.dto';
 import { MeetingJoinService } from './meeting-join.service';
 import { MeetingsService } from './meetings.service';
+import type { StatusReply } from './status-reply';
 
 @ApiTags('meetings')
 @ApiBearerAuth()
@@ -159,15 +162,24 @@ export class MeetingsController {
       'Checks that you are the host or an invitee, then returns a short-lived token for the meeting room. An unknown code and a meeting you were not invited to give the same 404.',
   })
   @ApiOkResponse({ type: JoinMeetingResponseDto })
+  @ApiAcceptedResponse({
+    type: MemberWaitingDto,
+    description:
+      'The meeting has a waiting room and the host has not admitted you yet. Join again after being admitted.',
+  })
   @ApiNotFoundResponse({ description: 'No such meeting, or you are not the host or an invitee.' })
-  @ApiForbiddenResponse({ description: 'Wrong passcode, or the host has not admitted you.' })
+  @ApiForbiddenResponse({ description: 'Wrong passcode, or the host did not admit you.' })
   @ApiConflictResponse({ description: 'The meeting has not opened yet.' })
   @ApiGoneResponse({ description: 'The meeting was cancelled or has ended.' })
-  join(
+  async join(
     @CurrentPrincipal() principal: Principal,
     @Param('code') code: string,
     @Body() body: JoinMeetingDto,
-  ): Promise<JoinMeetingResponseDto> {
-    return this.joinService.join(principal, code, body);
+    @Res({ passthrough: true }) reply: StatusReply,
+  ): Promise<JoinMeetingResponseDto | MemberWaitingDto> {
+    const result = await this.joinService.join(principal, code, body);
+    // 200 with a token, or 202 while waiting: a client must not mistake one for the other.
+    void reply.code(result.status === 'waiting' ? HttpStatus.ACCEPTED : HttpStatus.OK);
+    return result;
   }
 }

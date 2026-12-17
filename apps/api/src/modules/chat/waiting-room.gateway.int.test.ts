@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { WEBSOCKET_PATH } from '../../realtime';
 import { helpers, useApp } from '../../testing/meeting-harness';
+import { ChatGateway } from './chat.gateway';
 
 // Runs before the imports below load the config, which reads the environment once.
 vi.hoisted(() => {
@@ -29,6 +30,7 @@ describe('the waiting room over WebSocket (integration)', () => {
   let url: string;
   beforeAll(async () => {
     await h.app.listen(0, '127.0.0.1');
+    h.app.get(ChatGateway).waitingGraceMs = 150;
     url = `http://127.0.0.1:${(h.app.getHttpServer().address() as AddressInfo).port}`;
   });
 
@@ -98,7 +100,7 @@ describe('the waiting room over WebSocket (integration)', () => {
       const host = await watching();
 
       const told = hear(host, 'waiting.joined');
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
 
       expect(await told).toEqual({
         meetingId,
@@ -109,13 +111,13 @@ describe('the waiting room over WebSocket (integration)', () => {
       });
       // Trying again does not announce them again.
       const again = stayQuiet(host, 'waiting.joined');
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       expect(await again).toBe(true);
     });
 
     it('is told when the host decides elsewhere (another tab), with the outcome', async () => {
       const host = await watching();
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const participantId = (await entry()).id;
 
       const admitted = hear(host, 'waiting.left');
@@ -130,7 +132,7 @@ describe('the waiting room over WebSocket (integration)', () => {
 
     it('is told when a waiter gives up', async () => {
       const host = await watching();
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const participantId = (await entry()).id;
       const waiter = await connect(inviteeToken);
       expect(await emit(waiter, 'waiting.enter', { meetingId })).toMatchObject({ ok: true });
@@ -153,7 +155,7 @@ describe('the waiting room over WebSocket (integration)', () => {
         ok: false,
         error: { status: 404, message: 'Meeting not found' },
       });
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       expect(await stayQuiet(socket, 'waiting.joined')).toBe(true);
     });
 
@@ -176,7 +178,7 @@ describe('the waiting room over WebSocket (integration)', () => {
 
   describe('the waiter listening', () => {
     it('hears that the host admitted them, and joins as usual', async () => {
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const waiter = await connect(inviteeToken);
       expect(await emit(waiter, 'waiting.enter', { meetingId })).toEqual({
         ok: true,
@@ -191,7 +193,7 @@ describe('the waiting room over WebSocket (integration)', () => {
     });
 
     it('hears that the host refused them', async () => {
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const waiter = await connect(inviteeToken);
       await emit(waiter, 'waiting.enter', { meetingId });
 
@@ -202,7 +204,7 @@ describe('the waiting room over WebSocket (integration)', () => {
     });
 
     it('is told the answer at once when the decision came before they connected', async () => {
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       await decide('admit', (await entry()).id).expect(204);
       const waiter = await connect(inviteeToken);
 
@@ -227,7 +229,7 @@ describe('the waiting room over WebSocket (integration)', () => {
     });
 
     it('cannot use the meeting chat while waiting', async () => {
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const waiter = await connect(inviteeToken);
 
       expect(await emit(waiter, 'meeting.join', { meetingId })).toMatchObject({
@@ -242,8 +244,8 @@ describe('the waiting room over WebSocket (integration)', () => {
         invitees: ['second@example.com'],
       });
       const secondToken = await tokenFor('second', 'participant');
-      await join(inviteeToken, joinCode).expect(403);
-      await join(secondToken, second.joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
+      await join(secondToken, second.joinCode).expect(202);
       const waiter = await connect(inviteeToken);
       await emit(waiter, 'waiting.enter', { meetingId });
       const secondRow = await h.prisma.meetingParticipant.findFirstOrThrow({
@@ -260,7 +262,7 @@ describe('the waiting room over WebSocket (integration)', () => {
     });
 
     it('stays on the list while another connection of theirs is still open', async () => {
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const first = await connect(inviteeToken);
       const second = await connect(inviteeToken);
       await emit(first, 'waiting.enter', { meetingId });
@@ -274,9 +276,30 @@ describe('the waiting room over WebSocket (integration)', () => {
       await until(async () => (await entry()).admissionStatus === null);
     });
 
+    it('keeps its place in line when the connection comes back in time', async () => {
+      const host = await watching();
+      await join(inviteeToken, joinCode).expect(202);
+      const before = await entry();
+      const waiter = await connect(inviteeToken);
+      await emit(waiter, 'waiting.enter', { meetingId });
+
+      waiter.close();
+      const back = await connect(inviteeToken);
+      expect(await emit(back, 'waiting.enter', { meetingId })).toEqual({
+        ok: true,
+        data: { meetingId, status: 'waiting' },
+      });
+
+      const quiet = stayQuiet(host, 'waiting.left', 500);
+      expect(await quiet).toBe(true);
+      const after = await entry();
+      expect(after.admissionStatus).toBe('waiting');
+      expect(after.waitingSince).toEqual(before.waitingSince);
+    });
+
     it('can give up explicitly, and waits again after asking to join again', async () => {
       const host = await watching();
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       const waiter = await connect(inviteeToken);
       await emit(waiter, 'waiting.enter', { meetingId });
 
@@ -285,7 +308,7 @@ describe('the waiting room over WebSocket (integration)', () => {
       expect(await left).toMatchObject({ outcome: 'left' });
 
       const again = hear(host, 'waiting.joined');
-      await join(inviteeToken, joinCode).expect(403);
+      await join(inviteeToken, joinCode).expect(202);
       await again;
     });
   });

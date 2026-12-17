@@ -22,6 +22,13 @@ function setup(overrides: Partial<ControlBarProps> = {}) {
 }
 
 describe('ControlBar', () => {
+  it('tells a host how many people wait, in the name of the Participants button', () => {
+    setup({ waitingCount: 2 });
+
+    expect(screen.getByRole('button', { name: 'Participants, 2 waiting' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Participants' })).not.toBeInTheDocument();
+  });
+
   it('has every control, in the DESIGN.md order, each with an accessible name', () => {
     setup();
 

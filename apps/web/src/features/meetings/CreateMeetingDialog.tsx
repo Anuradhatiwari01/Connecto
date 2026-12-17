@@ -23,7 +23,7 @@ import {
   type CreateMeetingValues,
 } from './create-meeting-form';
 import { formatMeetingTime } from './format';
-import { InviteesField, TimeField, TitleField } from './MeetingFields';
+import { InviteesField, TimeField, TitleField, WaitingRoomField } from './MeetingFields';
 import type { Meeting } from './types';
 import { useCreateMeeting } from './use-meetings';
 
@@ -121,6 +121,7 @@ function CreateForm({
       when: initialMode,
       scheduledAt: initialScheduledAt ?? '',
       invitees: '',
+      waitingRoom: false,
     },
   });
   const when = useWatch({ control, name: 'when' });
@@ -169,6 +170,8 @@ function CreateForm({
         {when === 'later' && <TimeField register={register} errors={errors} min={minTime} />}
 
         <InviteesField register={register} errors={errors} />
+
+        <WaitingRoomField register={register} />
 
         {requestError && (
           <p role="alert" className="text-sm font-medium text-danger">

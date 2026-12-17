@@ -31,7 +31,7 @@ describe('the waiting room: host endpoints (integration)', () => {
     const meeting = await createMeeting({ waitingRoomEnabled: true });
     const host = await hostToken();
     const invitee = await guestToken();
-    await join(invitee, meeting.joinCode).expect(403);
+    await join(invitee, meeting.joinCode).expect(202);
     return { meeting, host, invitee, participantId: (await entry(meeting.id)).id };
   }
 
@@ -91,8 +91,8 @@ describe('the waiting room: host endpoints (integration)', () => {
         invitees: [GUEST_EMAIL, 'second@example.com'],
       });
       const host = await hostToken();
-      await join(await guestToken(), meeting.joinCode).expect(403);
-      await join(await tokenFor('second', 'participant'), meeting.joinCode).expect(403);
+      await join(await guestToken(), meeting.joinCode).expect(202);
+      await join(await tokenFor('second', 'participant'), meeting.joinCode).expect(202);
 
       const { body } = await list(host, meeting.id).expect(200);
 
@@ -220,7 +220,7 @@ describe('the waiting room: host endpoints (integration)', () => {
 
       expect((await list(host, meeting.id).expect(200)).body.items).toEqual([]);
       expect((await entry(meeting.id)).admissionStatus).toBeNull();
-      await join(invitee, meeting.joinCode).expect(403);
+      await join(invitee, meeting.joinCode).expect(202);
       expect((await list(host, meeting.id).expect(200)).body.items).toHaveLength(1);
     });
 

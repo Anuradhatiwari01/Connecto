@@ -6,6 +6,7 @@ import type {
   CreateMeetingBody,
   JoinCheck,
   JoinResponse,
+  JoinWaiting,
   Meeting,
   MeetingList,
   UpdateMeetingBody,
@@ -78,22 +79,26 @@ export function useCancelMeeting(meetingId: string) {
 }
 
 /**
- * Asks the API whether this person may join. It is a POST, but it only reads: it checks the
- * invitation and the time and answers with a short-lived room token. This page does not use the
- * token and does not keep it; connecting to the room comes in a later step.
+ * Asks the API whether this person may join. It checks the invitation and the time and answers
+ * either with a short-lived room token or, when the host has a waiting room, "waiting". The token
+ * is dropped here: it is not kept for later. Asking while waiting keeps the person on the list.
  */
+export async function checkJoin(code: string, signal?: AbortSignal): Promise<JoinCheck> {
+  const response = await api.post<JoinResponse | JoinWaiting>(
+    `/meetings/${encodeURIComponent(code)}/join`,
+    {},
+    { signal },
+  );
+  if (response.status === 'waiting') return { status: 'waiting', meetingId: response.meetingId };
+  return { status: 'admitted', meetingId: response.meetingId, role: response.role };
+}
+
+/** The check, run when the page opens, so a refusal is explained before anyone is asked for a camera. */
 export function useJoinCheck(code: string, enabled: boolean) {
   return useQuery({
     queryKey: ['join', code],
     enabled,
-    queryFn: async ({ signal }): Promise<JoinCheck> => {
-      const { meetingId, role } = await api.post<JoinCheck>(
-        `/meetings/${encodeURIComponent(code)}/join`,
-        {},
-        { signal },
-      );
-      return { meetingId, role };
-    },
+    queryFn: ({ signal }) => checkJoin(code, signal),
     retry: false,
     staleTime: Infinity,
     gcTime: 0,
@@ -107,7 +112,8 @@ export function useJoinCheck(code: string, enabled: boolean) {
  */
 export function useJoinMeeting(code: string) {
   return useMutation({
-    mutationFn: () => api.post<JoinResponse>(`/meetings/${encodeURIComponent(code)}/join`, {}),
+    mutationFn: () =>
+      api.post<JoinResponse | JoinWaiting>(`/meetings/${encodeURIComponent(code)}/join`, {}),
   });
 }
 
