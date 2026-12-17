@@ -12,6 +12,10 @@ export interface MeetingAccess {
   isHost: boolean;
   /** False while the caller is waiting in, or was refused by, the waiting room. */
   admitted: boolean;
+  /** The caller's invitee row, or null for a host who has none. It is what the waiting room tracks. */
+  participantId: string | null;
+  /** Null until the waiting room has touched the caller. */
+  admission: 'waiting' | 'admitted' | 'denied' | null;
 }
 
 /**
@@ -33,7 +37,7 @@ export class MeetingAccessService {
         hostId: true,
         participants: {
           where: { OR: [{ userId: user.id }, { inviteEmail: user.email }] },
-          select: { userId: true, admissionStatus: true },
+          select: { id: true, userId: true, admissionStatus: true },
         },
       },
     });
@@ -44,7 +48,14 @@ export class MeetingAccessService {
     // Prefer the entry already linked to the user over one matched by email.
     const entry = meeting.participants.find((p) => p.userId === user.id) ?? meeting.participants[0];
     const refused = entry?.admissionStatus === 'waiting' || entry?.admissionStatus === 'denied';
-    return { meetingId: meeting.id, status: meeting.status, isHost, admitted: isHost || !refused };
+    return {
+      meetingId: meeting.id,
+      status: meeting.status,
+      isHost,
+      admitted: isHost || !refused,
+      participantId: entry?.id ?? null,
+      admission: entry?.admissionStatus ?? null,
+    };
   }
 
   /** Access for whoever is calling: a member, or a guest. */
@@ -74,12 +85,19 @@ export class MeetingAccessService {
         // The invitee row and its meeting must be in the same organization.
         meeting: { organizationId: guest.organizationId },
       },
-      select: { admissionStatus: true, meeting: { select: { status: true } } },
+      select: { id: true, admissionStatus: true, meeting: { select: { status: true } } },
     });
     if (!entry) {
       return null;
     }
     const refused = entry.admissionStatus === 'waiting' || entry.admissionStatus === 'denied';
-    return { meetingId, status: entry.meeting.status, isHost: false, admitted: !refused };
+    return {
+      meetingId,
+      status: entry.meeting.status,
+      isHost: false,
+      admitted: !refused,
+      participantId: entry.id,
+      admission: entry.admissionStatus,
+    };
   }
 }

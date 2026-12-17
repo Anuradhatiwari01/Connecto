@@ -86,21 +86,23 @@ model User {
 }
 
 model Meeting {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @map("organization_id") @db.Uuid
-  hostId         String        @map("host_id") @db.Uuid
-  title          String
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  hostId             String        @map("host_id") @db.Uuid
+  title              String
   /// Unguessable code used in join links. Never derived from the id.
-  joinCode       String        @unique @map("join_code")
+  joinCode           String        @unique @map("join_code")
   /// Null for an instant meeting.
-  scheduledAt    DateTime?     @map("scheduled_at") @db.Timestamptz(3)
-  status         MeetingStatus @default(scheduled)
-  startedAt      DateTime?     @map("started_at") @db.Timestamptz(3)
-  endedAt        DateTime?     @map("ended_at") @db.Timestamptz(3)
+  scheduledAt        DateTime?     @map("scheduled_at") @db.Timestamptz(3)
+  status             MeetingStatus @default(scheduled)
+  startedAt          DateTime?     @map("started_at") @db.Timestamptz(3)
+  endedAt            DateTime?     @map("ended_at") @db.Timestamptz(3)
   /// Passcode and waiting room are P1 (Phase 3). Columns exist now so that release adds no schema change.
-  passcodeHash   String?       @map("passcode_hash")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  passcodeHash       String?       @map("passcode_hash")
+  /// When true (and FEATURE_WAITING_ROOM is on) invitees wait until the host admits them.
+  waitingRoomEnabled Boolean       @default(false) @map("waiting_room_enabled")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   host         User                 @relation(fields: [hostId], references: [id], onDelete: Restrict)
@@ -125,6 +127,8 @@ model MeetingParticipant {
   inviteEmail          String?          @map("invite_email")
   role                 MeetingRole      @default(participant)
   admissionStatus      AdmissionStatus? @map("admission_status")
+  /// When they started waiting for the host. Kept after a decision, so read it only while the status is waiting.
+  waitingSince         DateTime?        @map("waiting_since") @db.Timestamptz(3)
   /// First time they entered the room.
   joinedAt             DateTime?        @map("joined_at") @db.Timestamptz(3)
   /// Most recent time they entered. In the room now when this is later than leftAt (or leftAt is null).

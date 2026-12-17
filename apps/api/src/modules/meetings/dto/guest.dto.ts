@@ -69,6 +69,9 @@ export class GuestJoinDto {
 }
 
 export class GuestJoinResponseDto extends JoinMeetingResponseDto {
+  @ApiProperty({ enum: ['admitted'] })
+  status!: 'admitted';
+
   @ApiProperty({
     description:
       'The guest session credential. Send it as a bearer token to the chat of this meeting, which is all it opens. Not the invite token.',
@@ -85,5 +88,29 @@ export class GuestJoinResponseDto extends JoinMeetingResponseDto {
     format: 'uuid',
     description: 'The guest’s identity in the media room, and in chat as guest:<id>.',
   })
+  participantId!: string;
+}
+
+export class GuestWaitingDto {
+  @ApiProperty({
+    enum: ['waiting'],
+    description:
+      'The host has not admitted the guest yet. There is no media token. Listen on the chat socket (waiting.enter) and join again once admitted.',
+  })
+  status!: 'waiting';
+
+  @ApiProperty({ format: 'uuid' })
+  meetingId!: string;
+
+  @ApiProperty({
+    description:
+      'The guest session credential. It opens the waiting-room socket event and, once admitted, the chat. Not the invite token.',
+  })
+  guestToken!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  guestTokenExpiresAt!: string;
+
+  @ApiProperty({ format: 'uuid' })
   participantId!: string;
 }

@@ -3,7 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma';
 import { GuestCredentialService } from '../auth';
 import { LivekitTokenService } from '../livekit';
-import type { GuestJoinDto, GuestJoinResponseDto } from './dto/guest.dto';
+import type { GuestJoinDto, GuestJoinResponseDto, GuestWaitingDto } from './dto/guest.dto';
 import { hashInviteToken } from './invite-token';
 import { JoinPolicy } from './join-policy';
 
@@ -22,7 +22,7 @@ export class GuestJoinService {
     private readonly policy: JoinPolicy,
   ) {}
 
-  async join(input: GuestJoinDto): Promise<GuestJoinResponseDto> {
+  async join(input: GuestJoinDto): Promise<GuestJoinResponseDto | GuestWaitingDto> {
     const entry = await this.prisma.meetingParticipant.findUnique({
       where: { inviteTokenHash: hashInviteToken(input.token) },
       include: { meeting: true },
@@ -44,12 +44,30 @@ export class GuestJoinService {
     const { meeting } = entry;
     this.policy.assertJoinable(meeting, false);
     await this.policy.assertPasscode(meeting, input.passcode);
-    await this.policy.assertAdmitted(entry);
 
+    // The name is saved first: the host sees it in the waiting list, and the credential needs it.
     await this.prisma.meetingParticipant.update({
       where: { id: entry.id, organizationId: entry.organizationId },
       data: { guestName: input.name },
     });
+    const admission = await this.policy.admission(meeting, entry, {
+      name: input.name,
+      guest: true,
+    });
+    if (admission === 'waiting') {
+      // No media token yet, but the credential lets the guest hear when the host decides.
+      const credential = await this.credentials.issue({
+        participantId: entry.id,
+        meetingId: meeting.id,
+      });
+      return {
+        status: 'waiting',
+        meetingId: meeting.id,
+        guestToken: credential.token,
+        guestTokenExpiresAt: credential.expiresAt.toISOString(),
+        participantId: entry.id,
+      };
+    }
     const room = await this.livekit.issueRoomToken({
       meetingId: meeting.id,
       identity: entry.id,
@@ -61,6 +79,7 @@ export class GuestJoinService {
       meetingId: meeting.id,
     });
     return {
+      status: 'admitted',
       token: room.token,
       url: room.url,
       roomName: room.roomName,

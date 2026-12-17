@@ -49,6 +49,11 @@ export async function joinAsGuest(
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
   }
+  // 202 means the host has not admitted the guest yet and there is no media token. Until the
+  // waiting-room screens exist, it reads like the members' "waiting" answer.
+  if (response.status === 202) {
+    throw new ApiError(403, 'Waiting for the host to admit you');
+  }
   if (response.ok) return (await response.json()) as GuestJoinResponse;
   const body = asBody(await response.json().catch(() => null));
   throw new ApiError(response.status, body?.message ?? 'Something went wrong. Try again.', body);

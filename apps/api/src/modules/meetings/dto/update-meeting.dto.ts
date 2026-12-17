@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsISO8601,
   IsOptional,
@@ -53,4 +54,12 @@ export class UpdateMeetingDto {
   @IsEmail({}, { each: true })
   @MaxLength(254, { each: true })
   invitees?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Switch the waiting room on or off. Turning it off admits whoever is waiting. Only while the meeting has not started.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  waitingRoomEnabled?: boolean;
 }

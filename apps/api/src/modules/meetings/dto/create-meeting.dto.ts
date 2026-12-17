@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsISO8601,
   IsOptional,
@@ -54,4 +55,13 @@ export class CreateMeetingDto {
   @IsEmail({}, { each: true })
   @MaxLength(254, { each: true })
   invitees?: string[];
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Invitees wait until the host admits them. Takes effect only where the waiting room is enabled for the deployment.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  waitingRoomEnabled?: boolean;
 }

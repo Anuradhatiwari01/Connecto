@@ -39,6 +39,7 @@ import type {
 } from './dto/meeting.dto';
 import { generateJoinCode } from './join-code';
 import { type Viewer, viewerOf, visibleTo } from './viewer';
+import { WaitingRoomService } from './waiting-room.service';
 
 /** A meeting stays "upcoming" for this long after its start time, so one in progress is not "past". */
 const UPCOMING_GRACE_MS = 4 * 60 * 60 * 1000;
@@ -63,6 +64,7 @@ export class MeetingsService {
     private readonly rooms: LivekitRoomService,
     private readonly users: UsersService,
     private readonly events: EventEmitter2,
+    private readonly waitingRoom: WaitingRoomService,
     config: ConfigService<AppEnv, true>,
   ) {
     this.baseUrl = config.get('APP_BASE_URL', { infer: true }).replace(/\/+$/, '');
@@ -82,6 +84,7 @@ export class MeetingsService {
             title: input.title,
             joinCode: generateJoinCode(),
             scheduledAt,
+            waitingRoomEnabled: input.waitingRoomEnabled ?? false,
             participants: {
               create: [
                 {
@@ -163,9 +166,12 @@ export class MeetingsService {
     if (
       input.title === undefined &&
       input.scheduledAt === undefined &&
-      input.invitees === undefined
+      input.invitees === undefined &&
+      input.waitingRoomEnabled === undefined
     ) {
-      throw new BadRequestException('Send at least one of title, scheduledAt or invitees');
+      throw new BadRequestException(
+        'Send at least one of title, scheduledAt, invitees or waitingRoomEnabled',
+      );
     }
     const user = viewerOf(principal);
     const meeting = await this.findManageable(principal, user, id);
@@ -176,6 +182,11 @@ export class MeetingsService {
       requestedAt !== undefined && requestedAt.getTime() !== meeting.scheduledAt?.getTime();
     const scheduledAt = timeChanged ? this.parseSchedule(input.scheduledAt) : null;
     const title = input.title !== undefined && input.title !== meeting.title ? input.title : null;
+    const waitingRoom =
+      input.waitingRoomEnabled !== undefined &&
+      input.waitingRoomEnabled !== meeting.waitingRoomEnabled
+        ? input.waitingRoomEnabled
+        : null;
 
     const hostEmail = meeting.participants.find((p) => p.role === 'host')?.inviteEmail;
     const current = meeting.participants.filter((p) => p.role !== 'host' && p.inviteEmail);
@@ -187,7 +198,13 @@ export class MeetingsService {
     const added = wanted ? [...wanted].filter((email) => !currentEmails.has(email)) : [];
     const removed = wanted ? [...currentEmails].filter((email) => !wanted.has(email)) : [];
 
-    if (!timeChanged && title === null && added.length === 0 && removed.length === 0) {
+    if (
+      !timeChanged &&
+      title === null &&
+      waitingRoom === null &&
+      added.length === 0 &&
+      removed.length === 0
+    ) {
       return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
     }
 
@@ -196,7 +213,11 @@ export class MeetingsService {
       // Writing title (even unchanged) also takes the row lock and refreshes updated_at.
       const claimed = await tx.meeting.updateMany({
         where: { id: meeting.id, organizationId: meeting.organizationId, status: 'scheduled' },
-        data: { title: title ?? meeting.title, ...(scheduledAt ? { scheduledAt } : {}) },
+        data: {
+          title: title ?? meeting.title,
+          ...(scheduledAt ? { scheduledAt } : {}),
+          ...(waitingRoom === null ? {} : { waitingRoomEnabled: waitingRoom }),
+        },
       });
       if (claimed.count === 0) {
         throw new ConflictException('The meeting can no longer be changed');
@@ -250,6 +271,11 @@ export class MeetingsService {
         added,
         removed,
       });
+    }
+
+    if (waitingRoom === false) {
+      // Nobody should stay stuck behind a door the host took away.
+      await this.waitingRoom.admitEveryoneWaiting(meeting.id, meeting.organizationId);
     }
 
     const updated = await this.reload(meeting.id, meeting.organizationId);
@@ -500,6 +526,7 @@ export class MeetingsService {
       scheduledAt: meeting.scheduledAt?.toISOString() ?? null,
       status: meeting.status,
       isHost: meeting.hostId === viewer.id,
+      waitingRoomEnabled: meeting.waitingRoomEnabled,
       createdAt: meeting.createdAt.toISOString(),
       startedAt: startedAt?.toISOString() ?? null,
       endedAt: endedAt?.toISOString() ?? null,

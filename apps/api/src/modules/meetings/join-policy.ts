@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { Meeting, MeetingParticipant } from '@prisma/client';
 
 import type { AppEnv } from '../../config';
-import { PrismaService } from '../../prisma';
 import { verifyPasscode } from './passcode';
+import { WaitingRoomService } from './waiting-room.service';
 
 /** Invitees may join this long before the scheduled start. The host may join at any time. */
 const EARLY_JOIN_MS = 15 * 60 * 1000;
@@ -20,7 +20,7 @@ export class JoinPolicy {
   private readonly waitingRoomEnabled: boolean;
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly waitingRoom: WaitingRoomService,
     config: ConfigService<AppEnv, true>,
   ) {
     this.passcodesEnabled = config.get('FEATURE_MEETING_PASSCODE', { infer: true });
@@ -52,20 +52,26 @@ export class JoinPolicy {
     }
   }
 
-  /** The waiting room is a P1 feature. With the flag off everyone invited goes straight in. */
-  async assertAdmitted(entry: MeetingParticipant | undefined): Promise<void> {
+  /**
+   * The waiting room is a P1 feature: it applies only with the global flag on and the host having
+   * switched it on for this meeting. Someone the host denied stays refused. A person who is not
+   * admitted yet is put in the waiting list and the caller is told to hold them back.
+   */
+  async admission(
+    meeting: Meeting,
+    entry: MeetingParticipant | undefined,
+    who: { name: string; guest: boolean },
+  ): Promise<'admitted' | 'waiting'> {
     if (!this.waitingRoomEnabled || !entry || entry.admissionStatus === 'admitted') {
-      return;
+      return 'admitted';
     }
     if (entry.admissionStatus === 'denied') {
       throw new ForbiddenException('The host did not admit you to this meeting');
     }
-    if (entry.admissionStatus === null) {
-      await this.prisma.meetingParticipant.update({
-        where: { id: entry.id, organizationId: entry.organizationId },
-        data: { admissionStatus: 'waiting' },
-      });
+    if (!meeting.waitingRoomEnabled) {
+      return 'admitted';
     }
-    throw new ForbiddenException('Waiting for the host to admit you');
+    await this.waitingRoom.enqueue(entry, who.name, who.guest);
+    return 'waiting';
   }
 }

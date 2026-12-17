@@ -11,6 +11,9 @@ export const MEETING_EVENTS = {
   rescheduled: 'meeting.rescheduled',
   cancelled: 'meeting.cancelled',
   inviteesChanged: 'meeting.invitees_changed',
+  waitingStarted: 'meeting.waiting_started',
+  waitingLeft: 'meeting.waiting_left',
+  admissionDecided: 'meeting.admission_decided',
 } as const;
 
 interface MeetingEventBase {
@@ -30,6 +33,32 @@ export interface MeetingRescheduledEvent extends MeetingEventBase {
 
 export interface MeetingCancelledEvent extends MeetingEventBase {
   scheduledAt: string | null;
+}
+
+/**
+ * Waiting-room events carry a person's display name and go only to the host's connection and the
+ * waiter's own. Do not log them.
+ */
+interface WaitingEventBase {
+  meetingId: string;
+  organizationId: string;
+  /** The invitee's row id: also their identity in the room when they are a guest. */
+  participantId: string;
+}
+
+export interface MeetingWaitingStartedEvent extends WaitingEventBase {
+  name: string;
+  guest: boolean;
+  waitingSince: string;
+}
+
+/** A waiter gave up (closed the page or cancelled) before the host decided. */
+export type MeetingWaitingLeftEvent = WaitingEventBase;
+
+export interface MeetingAdmissionDecidedEvent extends WaitingEventBase {
+  decision: 'admitted' | 'denied';
+  /** False when the host decided about someone who was not in the waiting list. */
+  wasWaiting: boolean;
 }
 
 export interface MeetingInviteesChangedEvent extends MeetingEventBase {
