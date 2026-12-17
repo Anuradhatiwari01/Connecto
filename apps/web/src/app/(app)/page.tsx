@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 
-import { ComingSoon } from '@/components/shell/ComingSoon';
+import { MeetingsHome } from '@/features/meetings/MeetingsHome';
 
 export const metadata: Metadata = { title: 'Home' };
 
 export default function HomePage() {
-  return <ComingSoon title="Home" />;
+  return <MeetingsHome />;
 }
