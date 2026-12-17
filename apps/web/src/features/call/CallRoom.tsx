@@ -26,12 +26,16 @@ import { ShareChooser, ShareLayout, ShareStageView } from './ShareLayout';
 import { HostNotice } from './HostNotice';
 import { ParticipantsPanel } from './ParticipantsPanel';
 import { ParticipantTile } from './ParticipantTile';
+import { QuickToolsRow } from './QuickToolsRow';
+import { SideSheet } from './SideSheet';
 import { useEndMeeting } from './use-end-meeting';
 import { useHostControls } from './use-host-controls';
 import { useHostNotice } from './use-host-notice';
 
 const CAMERA_TRACKS = [{ source: Track.Source.Camera, withPlaceholder: true }];
 const SCREEN_TRACKS = [Track.Source.ScreenShare];
+
+const PANEL_LABELS: Record<SidePanel, string> = { participants: 'Participants', chat: 'Chat' };
 
 function canShareScreen(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
@@ -124,148 +128,155 @@ export function CallRoom({
     void camera.toggle();
   }
 
+  // The control bar and the Share screen tile do the same thing.
+  function toggleShare() {
+    // A new attempt starts clean: an old "did not start" message must not outlive a success.
+    onProblem(null);
+    // Phones and some browsers cannot share. Say so, rather than a button that does nothing.
+    if (!share.enabled && !canShareScreen()) onProblem(SCREEN_SHARE_UNSUPPORTED);
+    else void share.toggle();
+  }
+
   function endForEveryone() {
     onEndingChange(true);
     end.mutate(undefined, { onSuccess: onLeave, onError: () => onEndingChange(false) });
   }
 
   return (
-    <section aria-label="Consultation" className="glass space-y-4 rounded-card p-4 md:p-6">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <h2 className="text-[22px] leading-7 font-bold text-purple-800">{title}</h2>
-        <p className="text-base text-ink">
-          {participants.length} {participants.length === 1 ? 'person' : 'people'} in the call
+    <div className="space-y-4">
+      <section aria-label="Consultation" className="glass space-y-4 rounded-card p-4 md:p-6">
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <h2 className="text-[22px] leading-7 font-bold text-purple-800">{title}</h2>
+          <p className="text-base text-ink">
+            {participants.length} {participants.length === 1 ? 'person' : 'people'} in the call
+          </p>
+        </header>
+
+        <p aria-live="polite" className="sr-only">
+          {sharingAnnouncement(shares)}
         </p>
-      </header>
-
-      <p aria-live="polite" className="sr-only">
-        {sharingAnnouncement(shares)}
-      </p>
-      <p aria-live="polite" className="sr-only">
-        {waitingAnnouncement(waiting.entries)}
-      </p>
-
-      {(connecting || reconnecting) && (
-        <p role="status" className="flex items-center gap-2 font-semibold text-purple-800">
-          <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          {reconnecting ? 'Reconnecting...' : 'Connecting...'}
+        <p aria-live="polite" className="sr-only">
+          {waitingAnnouncement(waiting.entries)}
         </p>
-      )}
 
-      {hostNotice.notice && (
-        <HostNotice
-          kind={hostNotice.notice}
-          micOn={mic.enabled}
-          cameraOn={camera.enabled}
-          onTurnOnMic={() => void toggleMic()}
-          onTurnOffCamera={toggleCamera}
-          onDismiss={hostNotice.dismiss}
-        />
-      )}
-
-      <div className={panel ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
-        {shown ? (
-          <ShareLayout
-            dimmed={reconnecting}
-            strip={tiles}
-            chooser={
-              <ShareChooser shares={shares} selectedId={shown.id} onSelect={setPickedShare} />
-            }
-            stage={
-              <ShareStageView
-                share={shown}
-                onStop={() => void share.toggle()}
-                video={<VideoTrack trackRef={shown.ref} className="size-full object-contain" />}
-              />
-            }
-          />
-        ) : (
-          <PagedGrid tiles={tiles} dimmed={reconnecting} />
+        {(connecting || reconnecting) && (
+          <p role="status" className="flex items-center gap-2 font-semibold text-purple-800">
+            <Loader2
+              className="size-5 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            {reconnecting ? 'Reconnecting...' : 'Connecting...'}
+          </p>
         )}
-        {panel === 'participants' && (
-          <aside aria-label="Participants" className="glass-strong rounded-card p-4">
-            <ParticipantsPanel
-              participants={participants}
-              host={
-                canEndForAll
-                  ? {
-                      onAct: (identity, action) => hostControls.mutate({ identity, action }),
-                      pending: hostControls.isPending,
-                      failed: hostControls.isError,
-                    }
-                  : undefined
+
+        {hostNotice.notice && (
+          <HostNotice
+            kind={hostNotice.notice}
+            micOn={mic.enabled}
+            cameraOn={camera.enabled}
+            onTurnOnMic={() => void toggleMic()}
+            onTurnOffCamera={toggleCamera}
+            onDismiss={hostNotice.dismiss}
+          />
+        )}
+
+        {/* The side sheet is laid over this area, so the video does not change size when it opens. */}
+        <div className="relative">
+          {shown ? (
+            <ShareLayout
+              dimmed={reconnecting}
+              strip={tiles}
+              chooser={
+                <ShareChooser shares={shares} selectedId={shown.id} onSelect={setPickedShare} />
               }
-              waiting={
-                <WaitingList
-                  entries={waiting.entries}
-                  pending={waiting.decide.isPending}
-                  failed={waiting.decide.isError}
-                  onDecide={(participantId, verb) => waiting.decide.mutate({ participantId, verb })}
+              stage={
+                <ShareStageView
+                  share={shown}
+                  onStop={() => void share.toggle()}
+                  video={<VideoTrack trackRef={shown.ref} className="size-full object-contain" />}
                 />
               }
             />
-          </aside>
-        )}
-        {panel === 'chat' && (
-          // The panel is as tall as the video area beside it, with its own scroll for messages.
-          // On narrow screens, where it sits below the video, it gets a height of its own.
-          <aside aria-label="Chat" className="glass-strong relative min-h-96 rounded-card p-4">
-            <div className="absolute inset-4">
-              <ChatPanel meetingId={meetingId} />
-            </div>
-          </aside>
-        )}
-      </div>
-
-      {problem && (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p className="font-medium text-danger">{problem}</p>
-          <button
-            type="button"
-            onClick={() => onProblem(null)}
-            className="min-h-11 rounded-pill px-4 font-semibold text-purple-800 underline"
-          >
-            Dismiss
-          </button>
+          ) : (
+            <PagedGrid tiles={tiles} dimmed={reconnecting} />
+          )}
+          {panel && (
+            <SideSheet label={PANEL_LABELS[panel]} onClose={() => setPanel(null)}>
+              {panel === 'participants' ? (
+                <ParticipantsPanel
+                  participants={participants}
+                  host={
+                    canEndForAll
+                      ? {
+                          onAct: (identity, action) => hostControls.mutate({ identity, action }),
+                          pending: hostControls.isPending,
+                          failed: hostControls.isError,
+                        }
+                      : undefined
+                  }
+                  waiting={
+                    <WaitingList
+                      entries={waiting.entries}
+                      pending={waiting.decide.isPending}
+                      failed={waiting.decide.isError}
+                      onDecide={(participantId, verb) =>
+                        waiting.decide.mutate({ participantId, verb })
+                      }
+                    />
+                  }
+                />
+              ) : (
+                <ChatPanel meetingId={meetingId} />
+              )}
+            </SideSheet>
+          )}
         </div>
-      )}
 
-      {/* Shown only when the browser has blocked sound until the person taps. */}
-      <StartAudio label="Turn on sound" className={primaryButton} />
-      <RoomAudioRenderer />
+        {problem && (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <p className="font-medium text-danger">{problem}</p>
+            <button
+              type="button"
+              onClick={() => onProblem(null)}
+              className="min-h-11 rounded-pill px-4 font-semibold text-purple-800 underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
-      <div className="flex justify-center">
-        <ControlBar
-          micOn={mic.enabled}
-          cameraOn={camera.enabled}
-          sharing={share.enabled}
-          panel={panel}
-          waitingCount={waiting.entries.length}
-          onToggleMic={() => void toggleMic()}
-          onToggleCamera={toggleCamera}
-          onToggleShare={() => {
-            // A new attempt starts clean: an old "did not start" message must not outlive a success.
-            onProblem(null);
-            // Phones and some browsers cannot share. Say so, rather than a button that does nothing.
-            if (!share.enabled && !canShareScreen()) onProblem(SCREEN_SHARE_UNSUPPORTED);
-            else void share.toggle();
-          }}
-          onTogglePanel={(next) => setPanel((current) => (current === next ? null : next))}
-          onLeave={() => setLeaving(true)}
-          leaveRef={leaveRef}
+        {/* Shown only when the browser has blocked sound until the person taps. */}
+        <StartAudio label="Turn on sound" className={primaryButton} />
+        <RoomAudioRenderer />
+
+        <div className="flex justify-center">
+          <ControlBar
+            micOn={mic.enabled}
+            cameraOn={camera.enabled}
+            sharing={share.enabled}
+            panel={panel}
+            waitingCount={waiting.entries.length}
+            onToggleMic={() => void toggleMic()}
+            onToggleCamera={toggleCamera}
+            onToggleShare={toggleShare}
+            onTogglePanel={(next) => setPanel((current) => (current === next ? null : next))}
+            onLeave={() => setLeaving(true)}
+            leaveRef={leaveRef}
+          />
+        </div>
+
+        <LeaveDialog
+          open={leaving}
+          onOpenChange={setLeaving}
+          canEndForAll={canEndForAll}
+          ending={end.isPending}
+          error={end.isError ? 'Could not end the consultation. Try again.' : null}
+          onLeave={onLeave}
+          onEndForAll={endForEveryone}
+          returnFocusTo={leaveRef}
         />
-      </div>
-
-      <LeaveDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        canEndForAll={canEndForAll}
-        ending={end.isPending}
-        error={end.isError ? 'Could not end the consultation. Try again.' : null}
-        onLeave={onLeave}
-        onEndForAll={endForEveryone}
-        returnFocusTo={leaveRef}
-      />
-    </section>
+      </section>
+      <QuickToolsRow sharing={share.enabled} onToggleShare={toggleShare} />
+    </div>
   );
 }

@@ -34,7 +34,7 @@ test('the host mutes, asks and removes a guest, and the guest is told each time'
   await host.getByRole('button', { name: 'Participants' }).click();
 
   await test.step('the host has a menu for the guest, and none for themselves', async () => {
-    const panel = host.getByRole('complementary', { name: 'Participants' });
+    const panel = host.getByRole('dialog', { name: 'Participants' });
     await expect(panel.getByRole('button', { name: 'Actions for Priya Guest' })).toBeVisible();
     await expect(panel.getByRole('button', { name: /Actions for .*\(You\)/ })).toHaveCount(0);
     await expect(guest.getByRole('button', { name: /Actions for/ })).toHaveCount(0);
