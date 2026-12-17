@@ -201,7 +201,7 @@ All configuration comes from environment variables. The API validates them at st
 | `pnpm lint` | Lint all packages |
 | `pnpm typecheck` | Type-check all packages |
 | `pnpm test` | Unit and integration tests |
-| `pnpm test:e2e` | Playwright end-to-end tests |
+| `pnpm test:e2e` | Playwright end-to-end tests and accessibility checks (needs `pnpm build` and the Docker stack) |
 | `pnpm --filter api prisma migrate dev` | Create and apply a migration |
 | `pnpm --filter api prisma studio` | Browse the database |
 
@@ -242,7 +242,9 @@ pnpm typecheck
 
 Integration tests start throwaway PostgreSQL and Redis containers with Testcontainers, apply the real migrations and boot the real app, so **Docker must be running**. They never touch your development database. For a quick loop without Docker use `pnpm --filter api test:unit`; `pnpm --filter api test:integration` runs only the container-backed tests.
 
-CI runs lint, type-check, tests and build on every pull request. A pull request is merged only after all checks pass.
+`pnpm test:e2e` drives a real browser (Chromium with generated camera and microphone) through sign in, creating a meeting, joining, chat, leaving and the history, and runs axe (WCAG A and AA) on the core screens. It needs the Docker stack from the setup above and a build of the apps (`pnpm build`). It starts the API and the web app itself, or reuses them if they are already running, and it creates a throwaway Keycloak user that it deletes afterwards. It refuses to run against an identity provider that is not on localhost. The organization it creates stays in your development database, so use a database you can clear.
+
+CI runs lint, type-check, tests and build on every pull request, and a separate E2E job runs `pnpm test:e2e` against a fresh Compose stack. A pull request is merged only after all checks pass.
 
 ## Deployment
 

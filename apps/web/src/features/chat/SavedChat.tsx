@@ -3,7 +3,7 @@
 import { useCurrentUser } from '@/features/auth/current-user';
 import { groupMessages } from './messages';
 import { MessageBubble } from './MessageBubble';
-import { useChatHistory } from './use-chat';
+import { useSavedChatHistory } from './use-chat';
 
 /**
  * The saved chat of a meeting, read only, oldest first. It is for looking back, so there is no
@@ -11,7 +11,7 @@ import { useChatHistory } from './use-chat';
  */
 export function SavedChat({ meetingId, timeZone }: { meetingId: string; timeZone?: string }) {
   const user = useCurrentUser();
-  const { data, isPending, isError, refetch, isFetching } = useChatHistory(meetingId);
+  const { data, isPending, isError, refetch, isFetching } = useSavedChatHistory(meetingId);
 
   if (isPending && !isError) {
     return (
