@@ -2,7 +2,8 @@
 export interface ChatMessage {
   id: string;
   meetingId: string;
-  sender: { id: string; name: string };
+  /** `guest` is true for someone who joined by invite link without an account. */
+  sender: { id: string; name: string; guest?: boolean };
   text: string;
   /** ISO time. */
   createdAt: string;

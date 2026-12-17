@@ -8,6 +8,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname === '/auth' ||
     pathname.startsWith('/auth/') ||
     pathname === '/signed-out' ||
+    // A guest has no account. The invite link is their way in, and the API checks the token.
+    pathname.startsWith('/join/guest/') ||
     // API calls carry a bearer token instead of the cookie; the API checks it.
     pathname === '/api' ||
     pathname.startsWith('/api/')

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-import { getAccessToken } from '@/features/auth/token';
+import { memberChatToken, useChatTransport } from './transport';
 import type { Ack, ChatMessage } from './types';
 
 /**
@@ -54,6 +54,7 @@ export function useChatSocket({
   onMessage: (message: ChatMessage) => void;
   onJoined: () => void;
 }): LiveStatus {
+  const getToken = useChatTransport()?.getToken ?? memberChatToken;
   const [status, setStatus] = useState<LiveStatus>('connecting');
   // The latest callbacks, read when an event arrives, so a new function does not reconnect.
   const handlers = useRef({ onMessage, onJoined });
@@ -75,7 +76,7 @@ export function useChatSocket({
       auth: (send) => {
         const forceRefresh = freshToken;
         freshToken = false;
-        getAccessToken({ forceRefresh }).then(
+        getToken({ forceRefresh }).then(
           (token) => send({ token }),
           // No token: the server refuses, and the status shows it. REST calls handle sign-in.
           () => send({}),
@@ -139,7 +140,7 @@ export function useChatSocket({
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [meetingId]);
+  }, [meetingId, getToken]);
 
   return status;
 }
