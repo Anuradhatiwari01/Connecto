@@ -3,6 +3,7 @@
 import { Bell } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
+import { useCurrentUser } from '@/features/auth/current-user';
 import { AccountMenu } from './AccountMenu';
 import { titleFor } from './nav';
 
@@ -22,6 +23,7 @@ export function TopBar({
   userName?: string;
 }) {
   const pathname = usePathname();
+  const currentUser = useCurrentUser();
   const badge = unreadChat > MAX_BADGE ? `${MAX_BADGE}+` : String(unreadChat);
 
   return (
@@ -52,7 +54,7 @@ export function TopBar({
             <span className="absolute top-2 right-2.5 size-2.5 rounded-full bg-danger ring-2 ring-white" />
           )}
         </button>
-        <AccountMenu userName={userName} />
+        <AccountMenu userName={userName ?? currentUser?.name} email={currentUser?.email} />
       </div>
     </header>
   );

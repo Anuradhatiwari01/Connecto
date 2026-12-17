@@ -168,7 +168,7 @@ Every tenant table carries `organization_id`. Add it from day one, because retro
 ### 4.5 Authentication and authorization
 
 - **Provider:** Keycloak (ADR-009), so we never build credential storage ourselves. The API only verifies standard OIDC tokens, so another provider could replace it by changing `AUTH_*` values.
-- **Sessions:** short-lived JWT access tokens, refresh tokens, HTTP-only secure cookies for the web app.
+- **Sessions (web):** the Next.js server runs the OIDC authorization code flow with PKCE and keeps the session in an encrypted, HTTP-only, SameSite=Lax cookie that holds the refresh token (ADR-015). The short-lived access token (5 minutes) lives only in the browser's memory and is fetched from the web server with that cookie. Nothing is stored in `localStorage` or `sessionStorage`.
 - **Authorization:** role-based (patient or participant, host or professional, org admin), checked in NestJS guards and again when issuing media tokens.
 - **API verification:** a global guard requires a bearer token on every route unless it is marked `@Public()`. It checks signature (asymmetric algorithms only, keys from `AUTH_JWKS_URL`), issuer, audience and expiry, then loads the caller's account from our database to get their organization and role. The provider only needs to issue the standard claims (`sub`, `email`, `email_verified`, `name`), and a role change applies on the next request. An identity with no account yet can reach only routes marked `@AllowUnprovisioned()` (to create or join an organization); everything else answers 403. Refusals never say why. An unreachable key set answers 503, not 401.
 - **Onboarding:** nobody is a member until they create an organization (`POST /organizations`, which makes them its first admin) or sign in with a verified email that has a pending invitation (accepted automatically on the first request; invitations last 14 days and are not emailed yet). Email is never matched for an unverified address, and an invitation never attaches to an existing account.
@@ -335,6 +335,15 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Trade-offs:** Clients must use the Socket.IO client, not a bare WebSocket. Socket.IO starts with HTTP long polling and upgrades to WebSocket; clients should set `transports: ['websocket']` unless they are behind a proxy that blocks WebSocket.
 - **Revisit when:** Connection counts make a separate gateway deployment worthwhile (the module already isolates the gateway, so it can move).
 
+### ADR-015: Web sign-in through the Next.js server
+
+- **Decision:** The Next.js server is a thin backend for the browser ("BFF-lite"). It runs the OIDC authorization code flow with PKCE and S256 against Keycloak (`/auth/login`, `/auth/callback`, `/auth/token`, `/auth/logout`) and stores the session as a JWE (`jose`, `dir` with `A256GCM`) in the `connecto_session` cookie: HTTP-only, SameSite=Lax, Secure when `APP_BASE_URL` is https. The cookie holds the refresh token, and the ID token while it fits. The access token is never put in a cookie: the browser asks `/auth/token` for one and keeps it in memory, so a reload costs one request. `src/proxy.ts` redirects people with no session cookie to sign in; the API still does the real validation on every call.
+- **Why:** A single-page app that keeps tokens in `localStorage` exposes them to any script injected into the page, and consultation data is sensitive. With the refresh token behind an HTTP-only cookie, a script can at worst use an access token for a few minutes. Revoking the session at Keycloak on sign out stops refreshes.
+- **API access without CORS:** the browser calls the web app's own `/api/*`, and Next rewrites it to the API (`API_URL`, fixed at build time). The API therefore serves no CORS for REST, and the API address stays out of the browser. The Socket.IO gateway (`/ws`, ADR-014) is reached directly and allows only `APP_BASE_URL`.
+- **Rejected:** Tokens in `localStorage` (readable by scripts). A fully server-side session store such as Redis (one more moving part for no gain at this size). Enabling CORS on the API (more surface to get wrong).
+- **Trade-offs:** The web server must hold `WEB_SESSION_SECRET` (at least 32 random characters; rotating it signs everyone out). The session cookie is about 2.7 KB, under the 4 KB browser limit. `/auth/logout` accepts only POST from the app's own origin. The web package scripts load the root `.env` with Node's `--env-file-if-exists` (Node 22.9 or newer), because setting `process.env` from `next.config.ts` does not reach request handlers.
+- **Revisit when:** Another client (mobile) needs the same sign in, or the realm moves to a provider that cannot issue refresh tokens to a public client.
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
@@ -444,11 +453,13 @@ Environment variables (validated at startup):
 | `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for P1 join checks, default off |
 | `LIVEKIT_WEBHOOK_URL` | Compose only: where the local LiveKit posts webhooks. They are signed with the LiveKit API key pair |
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
+| `AUTH_WEB_CLIENT_ID`, `WEB_SESSION_SECRET` | Web app only: the public Keycloak client (default `connecto-web`) and the key that encrypts the session cookie |
+| `API_URL` | Web app only: where `/api/*` is forwarded. Read at build time |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
 | `CDN_BASE_URL` | Signed asset delivery |
 | `SMTP_*` or provider key | Email |
 | `SENTRY_DSN` | Error reporting |
-| `APP_BASE_URL` | Invite and join links |
+| `APP_BASE_URL` | Invite and join links, sign-in redirects and cookie flags (Secure when https), and the allowed Socket.IO origin |
 
 Local development runs through Docker Compose: PostgreSQL, Redis, an S3-compatible store (RustFS, because MinIO no longer publishes community images) and a local LiveKit server.
 

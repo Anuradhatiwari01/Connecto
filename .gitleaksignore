@@ -1,0 +1,6 @@
+# Findings reviewed and accepted. Each line is a gitleaks fingerprint (commit:file:rule:line).
+# Both are fake session secrets used as test fixtures in commit 36dc2d3 (PR 53). Later commits
+# generate them at runtime, but the scan reads every commit in a pull request, so the earlier
+# commit still reports them. Do not add a fingerprint here without checking it is not a real secret.
+36dc2d3c053931d47532301a6fc94d1be0da4e4d:apps/web/src/app/auth/auth-flow.test.ts:generic-api-key:29
+36dc2d3c053931d47532301a6fc94d1be0da4e4d:apps/web/src/lib/server/session.test.ts:generic-api-key:7
