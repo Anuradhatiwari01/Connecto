@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,12 +6,13 @@ import { ApiError } from '@/lib/api/errors';
 import { makeMeeting, renderApp } from '@/testing/app-render';
 import { UpcomingMeetings } from './UpcomingMeetings';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('@/features/auth/api', () => ({ api: { get, post: vi.fn() } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('@/features/auth/api', () => ({ api: { get, post, patch: vi.fn() } }));
 
 describe('UpcomingMeetings', () => {
   beforeEach(() => {
     get.mockReset();
+    post.mockReset();
   });
 
   it('asks the API for upcoming meetings, 20 at a time', async () => {
@@ -64,6 +65,39 @@ describe('UpcomingMeetings', () => {
     expect(second.getByText('Instant consultation')).toBeVisible();
     expect(second.getByText('Live now')).toBeVisible();
     expect(second.getByText('You are invited')).toBeVisible();
+  });
+
+  it('offers Edit and Cancel on a meeting you host, not on one you are invited to or that is live', async () => {
+    get.mockResolvedValue({
+      items: [
+        makeMeeting({ title: 'Mine' }),
+        makeMeeting({ title: 'Theirs', isHost: false }),
+        makeMeeting({ title: 'Running', status: 'live' }),
+      ],
+      nextCursor: null,
+    });
+    renderApp(<UpcomingMeetings canCreate onStart={vi.fn()} />);
+
+    const [mine, theirs, running] = await screen.findAllByRole('listitem');
+    expect(within(mine!).getByRole('button', { name: 'Edit Mine' })).toBeVisible();
+    expect(within(mine!).getByRole('button', { name: 'Cancel Mine' })).toBeVisible();
+    expect(within(theirs!).queryByRole('button', { name: /^(Edit|Cancel) / })).toBeNull();
+    expect(within(running!).queryByRole('button', { name: /^(Edit|Cancel) / })).toBeNull();
+  });
+
+  it('drops a cancelled meeting from the list without a reload', async () => {
+    const mine = makeMeeting({ title: 'Mine' });
+    get.mockResolvedValueOnce({ items: [mine, makeMeeting({ title: 'Other' })], nextCursor: null });
+    get.mockResolvedValue({ items: [makeMeeting({ title: 'Other' })], nextCursor: null });
+    post.mockResolvedValue({ ...mine, status: 'cancelled' });
+    const user = userEvent.setup();
+    renderApp(<UpcomingMeetings canCreate onStart={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel Mine' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel consultation' }));
+
+    await waitFor(() => expect(screen.queryByText('Mine')).not.toBeInTheDocument());
+    expect(screen.getByText('Other')).toBeVisible();
   });
 
   it('shows an empty state with a way to start, for someone who can create', async () => {

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,8 +8,8 @@ import { MeetingDetail } from './MeetingDetail';
 
 const ID = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('@/features/auth/api', () => ({ api: { get, post: vi.fn() } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('@/features/auth/api', () => ({ api: { get, post, patch: vi.fn() } }));
 
 const message = (id: string, senderId: string, name: string, text: string, at: string) => ({
   id,
@@ -45,6 +45,7 @@ function serve({ meeting, messages = [] }: { meeting: unknown; messages?: unknow
 describe('MeetingDetail', () => {
   beforeEach(() => {
     get.mockReset();
+    post.mockReset();
   });
 
   it('shows the meeting and its saved chat in order, yours on the right', async () => {
@@ -82,6 +83,38 @@ describe('MeetingDetail', () => {
     expect(bubbles[1]).toHaveTextContent('Hi Ana');
     expect(bubbles[1]).toHaveClass('flex-row-reverse');
     expect(bubbles[0]).not.toHaveClass('flex-row-reverse');
+  });
+
+  it('offers Edit and Cancel to the host of a consultation that has not started, and Cancelled shows once it is', async () => {
+    const meeting = makeMeeting({ id: ID, title: 'Next week', status: 'scheduled', isHost: true });
+    serve({ meeting });
+    post.mockImplementation(() => {
+      // From now on the server reports it cancelled, to the refetch as well.
+      const cancelled = { ...meeting, status: 'cancelled' as const };
+      serve({ meeting: cancelled });
+      return Promise.resolve(cancelled);
+    });
+    const user = userEvent.setup();
+    renderApp(<MeetingDetail meetingId={ID} />);
+
+    expect(await screen.findByRole('button', { name: 'Edit Next week' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Cancel Next week' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel consultation' }));
+
+    expect(await screen.findByText('Cancelled')).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull());
+    expect(screen.queryByRole('link', { name: 'Join Next week' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an invitee', { isHost: false, status: 'scheduled' as const }],
+    ['an ended meeting', { isHost: true, status: 'ended' as const }],
+  ])('offers no Edit or Cancel for %s', async (_label, overrides) => {
+    serve({ meeting: makeMeeting({ id: ID, title: 'Plain', ...overrides }) });
+    renderApp(<MeetingDetail meetingId={ID} />);
+
+    await screen.findByRole('heading', { level: 2, name: 'Plain' });
+    expect(screen.queryByRole('button', { name: /^(Edit|Cancel) / })).not.toBeInTheDocument();
   });
 
   it('lists who was invited and when they came and went, to the host', async () => {

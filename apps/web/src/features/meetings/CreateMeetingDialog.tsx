@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
-import { inputClass, primaryButton, secondaryButton } from '@/components/ui/button-styles';
+import { primaryButton, secondaryButton } from '@/components/ui/button-styles';
 import {
   Dialog,
   DialogClose,
@@ -18,11 +18,12 @@ import { ApiError } from '@/lib/api/errors';
 import { CopyLinkButton } from './CopyLinkButton';
 import {
   createMeetingSchema,
-  MAX_INVITEES,
   toCreateBody,
+  toLocalInput,
   type CreateMeetingValues,
 } from './create-meeting-form';
 import { formatMeetingTime } from './format';
+import { InviteesField, TimeField, TitleField } from './MeetingFields';
 import type { Meeting } from './types';
 import { useCreateMeeting } from './use-meetings';
 
@@ -42,12 +43,6 @@ export function messageForCreateMeetingError(error: unknown): string {
     default:
       return 'Something went wrong. Try again.';
   }
-}
-
-/** A datetime-local value (no zone, minute precision) for a moment, in the browser's time zone. */
-function toLocalInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export function CreateMeetingDialog({
@@ -130,20 +125,7 @@ function CreateForm({
       </DialogDescription>
 
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
-        <div className="space-y-2">
-          <label htmlFor="meeting-title" className="block font-semibold text-purple-800">
-            Title
-          </label>
-          <input
-            id="meeting-title"
-            type="text"
-            aria-invalid={errors.title ? true : undefined}
-            aria-describedby={errors.title ? 'meeting-title-error' : undefined}
-            className={inputClass}
-            {...register('title')}
-          />
-          {errors.title && <FieldError id="meeting-title-error" message={errors.title.message} />}
-        </div>
+        <TitleField register={register} errors={errors} />
 
         <fieldset className="space-y-2">
           <legend className="font-semibold text-purple-800">When</legend>
@@ -169,51 +151,9 @@ function CreateForm({
           </div>
         </fieldset>
 
-        {when === 'later' && (
-          <div className="space-y-2">
-            <label htmlFor="meeting-time" className="block font-semibold text-purple-800">
-              Date and time
-            </label>
-            <input
-              id="meeting-time"
-              type="datetime-local"
-              min={minTime}
-              aria-invalid={errors.scheduledAt ? true : undefined}
-              aria-describedby={errors.scheduledAt ? 'meeting-time-error' : undefined}
-              className={inputClass}
-              {...register('scheduledAt')}
-            />
-            {errors.scheduledAt && (
-              <FieldError id="meeting-time-error" message={errors.scheduledAt.message} />
-            )}
-          </div>
-        )}
+        {when === 'later' && <TimeField register={register} errors={errors} min={minTime} />}
 
-        <div className="space-y-2">
-          <label htmlFor="meeting-invitees" className="block font-semibold text-purple-800">
-            Invitees (optional)
-          </label>
-          <textarea
-            id="meeting-invitees"
-            rows={3}
-            placeholder="steve@example.com, maria@example.com"
-            aria-invalid={errors.invitees ? true : undefined}
-            aria-describedby={
-              errors.invitees
-                ? 'meeting-invitees-error meeting-invitees-hint'
-                : 'meeting-invitees-hint'
-            }
-            className={`${inputClass} py-3`}
-            {...register('invitees')}
-          />
-          <p id="meeting-invitees-hint" className="text-sm text-ink">
-            Email addresses, separated by commas or new lines, up to {MAX_INVITEES}. Invitation
-            emails are not sent yet, so share the link yourself.
-          </p>
-          {errors.invitees && (
-            <FieldError id="meeting-invitees-error" message={errors.invitees.message} />
-          )}
-        </div>
+        <InviteesField register={register} errors={errors} />
 
         {requestError && (
           <p role="alert" className="text-sm font-medium text-danger">
@@ -233,14 +173,6 @@ function CreateForm({
         </div>
       </form>
     </>
-  );
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  return (
-    <p id={id} role="alert" className="text-sm font-medium text-danger">
-      {message}
-    </p>
   );
 }
 

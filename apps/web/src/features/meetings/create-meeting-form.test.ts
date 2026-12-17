@@ -5,8 +5,11 @@ import {
   MAX_INVITEES,
   parseInvitees,
   toCreateBody,
+  toEditValues,
+  toUpdateBody,
   type CreateMeetingValues,
 } from './create-meeting-form';
+import type { Meeting } from './types';
 
 const NOW = new Date('2026-12-17T10:00:00').getTime();
 const schema = createMeetingSchema(() => NOW);
@@ -98,5 +101,93 @@ describe('toCreateBody', () => {
     expect(body.scheduledAt).toBe(new Date('2027-03-01T09:30').toISOString());
     expect(body.scheduledAt).toMatch(/Z$/);
     expect(body.invitees).toEqual(['a@x.com']);
+  });
+});
+
+describe('keeping an existing time', () => {
+  const past = '2026-12-17T09:50';
+  const values = { ...base, when: 'later' as const, scheduledAt: past };
+
+  it('rejects a time in the past when it is new', () => {
+    expect(errors(values).scheduledAt).toBe('Choose a time in the future.');
+  });
+
+  it('accepts the same time when it is the one the meeting already has', () => {
+    const keep = createMeetingSchema(() => NOW, past);
+    expect(keep.safeParse(values).success).toBe(true);
+  });
+
+  it('still checks a different time', () => {
+    const keep = createMeetingSchema(() => NOW, past);
+    const result = keep.safeParse({ ...values, scheduledAt: '2026-12-17T09:40' });
+    expect(result.success).toBe(false);
+  });
+});
+
+const meeting: Pick<Meeting, 'title' | 'scheduledAt' | 'participants'> = {
+  title: 'Follow-up',
+  scheduledAt: '2027-03-01T09:30:00.000Z',
+  participants: [
+    { id: 'p0', email: 'host@x.com', role: 'host', name: 'Host', joinedAt: null, leftAt: null },
+    { id: 'p1', email: 'a@x.com', role: 'participant', name: null, joinedAt: null, leftAt: null },
+    { id: 'p2', email: 'b@x.com', role: 'participant', name: null, joinedAt: null, leftAt: null },
+  ],
+};
+
+describe('toEditValues', () => {
+  it('fills the form from the meeting, without the host as an invitee', () => {
+    const values = toEditValues(meeting as Meeting);
+
+    expect(values).toMatchObject({
+      title: 'Follow-up',
+      when: 'later',
+      invitees: 'a@x.com, b@x.com',
+    });
+    expect(new Date(values.scheduledAt).toISOString().slice(0, 16)).toBe('2027-03-01T09:30');
+  });
+
+  it('treats a meeting without a time as instant', () => {
+    expect(toEditValues({ ...meeting, scheduledAt: null } as Meeting)).toMatchObject({
+      when: 'now',
+      scheduledAt: '',
+    });
+  });
+});
+
+describe('toUpdateBody', () => {
+  const initial = toEditValues(meeting as Meeting);
+
+  it('is empty when nothing changed, so nothing is sent', () => {
+    expect(toUpdateBody(initial, initial)).toEqual({});
+  });
+
+  it('is empty when the invitees are only reordered, re-cased or repeated', () => {
+    expect(toUpdateBody({ ...initial, invitees: 'B@x.com\nA@x.com, a@x.com' }, initial)).toEqual(
+      {},
+    );
+  });
+
+  it('sends only the title when only the title changed', () => {
+    expect(toUpdateBody({ ...initial, title: '  New title ' }, initial)).toEqual({
+      title: 'New title',
+    });
+  });
+
+  it('sends the new time as an ISO time with an offset', () => {
+    const body = toUpdateBody({ ...initial, scheduledAt: '2027-04-02T10:15' }, initial);
+
+    expect(body).toEqual({ scheduledAt: new Date('2027-04-02T10:15').toISOString() });
+  });
+
+  it('never sends a time for an instant meeting', () => {
+    const instant = toEditValues({ ...meeting, scheduledAt: null } as Meeting);
+    expect(toUpdateBody({ ...instant, scheduledAt: '2027-04-02T10:15' }, instant)).toEqual({});
+  });
+
+  it('sends the whole invitee list when it changed, including when it is emptied', () => {
+    expect(toUpdateBody({ ...initial, invitees: 'a@x.com, c@x.com' }, initial)).toEqual({
+      invitees: ['a@x.com', 'c@x.com'],
+    });
+    expect(toUpdateBody({ ...initial, invitees: '' }, initial)).toEqual({ invitees: [] });
   });
 });
