@@ -37,8 +37,10 @@ test('a host starts a consultation, chats, ends it and finds it in the history',
     await expect(page).toHaveURL('/history');
     await page.getByRole('link', { name: title }).click();
 
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
-    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    // The list shows the same title and badge, so wait until this is the meeting's own page.
+    await expect(page).toHaveURL(/\/history\/[0-9a-f-]{36}$/);
+    const meeting = page.getByRole('region', { name: title });
+    await expect(meeting.getByText('Ended', { exact: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Saved chat' }).getByText(message)).toBeVisible();
   });
 });
