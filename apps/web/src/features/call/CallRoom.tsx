@@ -7,6 +7,7 @@ import {
   useParticipants,
   useTrackToggle,
   useTracks,
+  VideoTrack,
 } from '@livekit/components-react';
 import { ConnectionState, Track } from 'livekit-client';
 import { Loader2 } from 'lucide-react';
@@ -14,15 +15,18 @@ import { useRef, useState } from 'react';
 
 import { primaryButton } from '@/components/ui/button-styles';
 import { ControlBar, type SidePanel } from './ControlBar';
-import { describeToggleError } from './device-problem';
+import { describeToggleError, SCREEN_SHARE_UNSUPPORTED } from './device-problem';
 import { localFirst } from './grid-layout';
 import { LeaveDialog } from './LeaveDialog';
 import { PagedGrid } from './PagedGrid';
+import { chooseShare, sharingAnnouncement, type ShareInfo } from './share-layout';
+import { ShareChooser, ShareLayout, ShareStageView } from './ShareLayout';
 import { ParticipantsPanel } from './ParticipantsPanel';
 import { ParticipantTile } from './ParticipantTile';
 import { useEndMeeting } from './use-end-meeting';
 
 const CAMERA_TRACKS = [{ source: Track.Source.Camera, withPlaceholder: true }];
+const SCREEN_TRACKS = [Track.Source.ScreenShare];
 
 function canShareScreen(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
@@ -61,9 +65,21 @@ export function CallRoom({
 
   const participants = useParticipants();
   const trackRefs = useTracks(CAMERA_TRACKS);
+
+  const [pickedShare, setPickedShare] = useState<string | null>(null);
+  const shareRefs = useTracks(SCREEN_TRACKS).map((ref) => ({
+    ref,
+    id: ref.participant.identity,
+    name: ref.participant.name || ref.participant.identity,
+    isLocal: ref.participant.isLocal,
+  }));
+  const shares: ShareInfo[] = shareRefs;
+  const shown = chooseShare(shareRefs, pickedShare);
+
+  // In the side strip the tiles are small, so they use the compact placeholder.
   const tiles = localFirst(trackRefs, (ref) => ref.participant.isLocal).map((ref) => ({
     key: ref.participant.identity,
-    node: <ParticipantTile trackRef={ref} reconnecting={reconnecting} />,
+    node: <ParticipantTile trackRef={ref} reconnecting={reconnecting} compact={shown !== null} />,
   }));
 
   const mic = useTrackToggle({
@@ -98,6 +114,10 @@ export function CallRoom({
         </p>
       </header>
 
+      <p aria-live="polite" className="sr-only">
+        {sharingAnnouncement(shares)}
+      </p>
+
       {(connecting || reconnecting) && (
         <p role="status" className="flex items-center gap-2 font-semibold text-purple-800">
           <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -106,7 +126,24 @@ export function CallRoom({
       )}
 
       <div className={panel ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
-        <PagedGrid tiles={tiles} dimmed={reconnecting} />
+        {shown ? (
+          <ShareLayout
+            dimmed={reconnecting}
+            strip={tiles}
+            chooser={
+              <ShareChooser shares={shares} selectedId={shown.id} onSelect={setPickedShare} />
+            }
+            stage={
+              <ShareStageView
+                share={shown}
+                onStop={() => void share.toggle()}
+                video={<VideoTrack trackRef={shown.ref} className="size-full object-contain" />}
+              />
+            }
+          />
+        ) : (
+          <PagedGrid tiles={tiles} dimmed={reconnecting} />
+        )}
         {panel && (
           <aside
             aria-label={panel === 'chat' ? 'Chat' : 'Participants'}
@@ -146,11 +183,22 @@ export function CallRoom({
           micOn={mic.enabled}
           cameraOn={camera.enabled}
           sharing={share.enabled}
-          canShare={canShareScreen()}
           panel={panel}
-          onToggleMic={() => void mic.toggle()}
-          onToggleCamera={() => void camera.toggle()}
-          onToggleShare={() => void share.toggle()}
+          onToggleMic={() => {
+            onProblem(null);
+            void mic.toggle();
+          }}
+          onToggleCamera={() => {
+            onProblem(null);
+            void camera.toggle();
+          }}
+          onToggleShare={() => {
+            // A new attempt starts clean: an old "did not start" message must not outlive a success.
+            onProblem(null);
+            // Phones and some browsers cannot share. Say so, rather than a button that does nothing.
+            if (!share.enabled && !canShareScreen()) onProblem(SCREEN_SHARE_UNSUPPORTED);
+            else void share.toggle();
+          }}
           onTogglePanel={(next) => setPanel((current) => (current === next ? null : next))}
           onLeave={() => setLeaving(true)}
           leaveRef={leaveRef}

@@ -14,6 +14,8 @@ export interface TileViewProps {
   reconnecting: boolean;
   /** Shown only when the connection is poor, so the usual view stays clean. */
   poorConnection: boolean;
+  /** Smaller placeholder, for the side strip where tiles are about 100px tall. */
+  compact?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function TileView({
   speaking,
   reconnecting,
   poorConnection,
+  compact = false,
 }: TileViewProps) {
   const MicIcon = micMuted ? MicOff : Mic;
 
@@ -44,11 +47,12 @@ export function TileView({
         <div className="absolute inset-0 grid place-items-center">
           <span
             className={cn(
-              'grid size-16 place-items-center rounded-full border-2 border-white bg-white/15 text-white',
+              'grid place-items-center rounded-full border-2 border-white bg-white/15 text-white',
+              compact ? 'size-10' : 'size-16',
               speaking && 'animate-pulse ring-4 ring-white/40',
             )}
           >
-            <MicIcon className="size-7" aria-hidden="true" />
+            <MicIcon className={compact ? 'size-5' : 'size-7'} aria-hidden="true" />
           </span>
           <span className="sr-only">Camera off</span>
         </div>

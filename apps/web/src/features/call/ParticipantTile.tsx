@@ -17,9 +17,11 @@ import { useMicMuted } from './use-mic-muted';
 export function ParticipantTile({
   trackRef,
   reconnecting,
+  compact = false,
 }: {
   trackRef: TrackReferenceOrPlaceholder;
   reconnecting: boolean;
+  compact?: boolean;
 }) {
   const { participant } = trackRef;
   const speaking = useIsSpeaking(participant);
@@ -45,6 +47,7 @@ export function ParticipantTile({
       micMuted={micMuted}
       speaking={speaking && !micMuted}
       reconnecting={reconnecting}
+      compact={compact}
       poorConnection={quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost}
     />
   );

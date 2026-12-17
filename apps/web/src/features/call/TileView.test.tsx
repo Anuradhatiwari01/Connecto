@@ -25,6 +25,16 @@ describe('TileView', () => {
     expect(container.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThan(0);
   });
 
+  it('compact: a smaller microphone circle, for the side strip', () => {
+    const { container, rerender } = render(<TileView {...base} />);
+    expect(container.querySelector('.size-16')).not.toBeNull();
+
+    rerender(<TileView {...base} compact />);
+
+    expect(container.querySelector('.size-16')).toBeNull();
+    expect(container.querySelector('.size-10')).not.toBeNull();
+  });
+
   it('camera on: shows the video and not the placeholder', () => {
     render(<TileView {...base} video={<video data-testid="video" />} />);
 

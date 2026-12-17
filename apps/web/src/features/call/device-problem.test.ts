@@ -44,8 +44,13 @@ describe('describeToggleError', () => {
     );
   });
 
-  it('says nothing when someone closes the screen share picker, which is a choice', () => {
-    expect(describeToggleError(named('NotAllowedError'), 'screen')).toBeNull();
+  it('says what happened when the screen share picker is closed or the browser blocks it', () => {
+    const message = describeToggleError(named('NotAllowedError'), 'screen');
+
+    expect(message).toMatch(/^Screen sharing did not start/);
+    expect(message).toMatch(/closed the picker/);
+    expect(message).toMatch(/blocking screen recording/);
+    expect(message).toMatch(/try again/);
   });
 
   it('says something for a real screen share failure', () => {

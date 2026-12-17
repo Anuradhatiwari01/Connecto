@@ -9,7 +9,6 @@ function setup(overrides: Partial<ControlBarProps> = {}) {
     micOn: true,
     cameraOn: true,
     sharing: false,
-    canShare: true,
     panel: null,
     onToggleMic: vi.fn(),
     onToggleCamera: vi.fn(),
@@ -90,13 +89,6 @@ describe('ControlBar', () => {
       'aria-pressed',
       'false',
     );
-  });
-
-  it('leaves out screen sharing where the browser cannot do it', () => {
-    setup({ canShare: false });
-
-    expect(screen.queryByRole('button', { name: /screen/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button')).toHaveLength(5);
   });
 
   it('shows a tooltip with the same words on focus', async () => {
