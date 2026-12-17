@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import './tokens.css';
+
+/* Breakpoints from DESIGN.md section 11: 768, 1100 and 1440. */
+@theme {
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1100px;
+  --breakpoint-xl: 1440px;
+  --breakpoint-2xl: 1920px;
+}
+
+/* Map the tokens into Tailwind utilities (bg-purple-600, text-ink, rounded-card, shadow-pill...). */
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans Variable', 'Inter', system-ui, sans-serif;
+
+  --color-lavender: var(--bg-lavender);
+  --color-orchid: var(--bg-orchid);
+  --color-blush: var(--bg-blush);
+  --color-peach: var(--bg-peach);
+  --color-purple-900: var(--purple-900);
+  --color-purple-800: var(--purple-800);
+  --color-purple-700: var(--purple-700);
+  --color-purple-600: var(--purple-600);
+  --color-purple-500: var(--purple-500);
+  --color-purple-400: var(--purple-400);
+  --color-purple-200: var(--purple-200);
+  --color-purple-100: var(--purple-100);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-danger: var(--danger);
+  --color-rec: var(--rec);
+  --color-glass: var(--white-glass);
+  --color-glass-strong: var(--white-glass-strong);
+  --color-glass-border: var(--glass-border);
+  --color-bubble-in: var(--bubble-in);
+
+  --radius-shell: var(--radius-shell);
+  --radius-card: var(--radius-card);
+  --radius-tile: var(--radius-tile);
+  --radius-input: var(--radius-input);
+
+  --shadow-shell: var(--shadow-shell);
+  --shadow-card: var(--shadow-card);
+  --shadow-tile: var(--shadow-tile);
+  --shadow-pill: var(--shadow-pill);
+  --shadow-btn: var(--shadow-btn);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--grad-page);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Keyboard focus is always visible. Light surfaces use purple, purple surfaces override with white. */
+  :focus-visible {
+    outline: 2px solid var(--purple-600);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Glass, only on the layers DESIGN.md lists: the shell frame, cards, control bar, tool tiles, chat
+ * panel and composer. Never on the sidebar or on video tiles. backdrop-filter is expensive, so do
+ * not stack these. Browsers without it get the more opaque solid fill.
+ */
+@utility glass {
+  background: var(--white-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-card);
+
+  @supports not (backdrop-filter: blur(1px)) {
+    background: rgba(255, 255, 255, 0.7);
+  }
+}
+
+@utility glass-strong {
+  background: var(--white-glass-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-border);
+
+  @supports not (backdrop-filter: blur(1px)) {
+    background: rgba(255, 255, 255, 0.85);
+  }
+}
+
+/* People who ask for less motion get instant state changes, with no pulses or slides. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The shell frame: the glass layer around the whole app, with the larger shell shadow. */
+@utility glass-shell {
+  background: var(--white-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-shell);
+
+  @supports not (backdrop-filter: blur(1px)) {
+    background: rgba(255, 255, 255, 0.7);
+  }
+}

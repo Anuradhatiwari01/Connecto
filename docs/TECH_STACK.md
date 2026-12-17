@@ -288,6 +288,7 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Why:** The design is highly custom (glass, gradients, pill controls). Prebuilt kits would be fought rather than used. shadcn gives accessible primitives that we own.
 - **Rejected:** Heavy component libraries such as MUI or Ant Design, and LiveKit's prebuilt `VideoConference` component for the main screen.
 - **Revisit when:** The design system grows and needs a published package shared across apps.
+- **Implementation notes:** Tailwind v4 is configured in CSS, not `tailwind.config.ts`: `styles/tokens.css` holds the `DESIGN.md` values and `styles/globals.css` maps them into utilities with `@theme`. A test compares every token with `DESIGN.md`. The font is self-hosted through `@fontsource-variable/plus-jakarta-sans`, so builds and users make no request to a font CDN. The active nav item uses `--grad-nav-active`, a slightly deeper version of `--grad-purple-soft`, because white text on the original is under the 4.5:1 AA contrast.
 
 ### ADR-009: Keycloak as the identity provider
 

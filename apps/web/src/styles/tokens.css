@@ -1,0 +1,71 @@
+/*
+ * Design tokens from docs/DESIGN.md section 3. That document is the source of truth: a test
+ * compares every color below with its table, so a value cannot drift unnoticed.
+ */
+:root {
+  /* Color: page gradient stops */
+  --bg-lavender: #b98be3;
+  --bg-orchid: #cfa4ec;
+  --bg-blush: #f3c9d8;
+  --bg-peach: #fbd9c7;
+
+  /* Color: purples */
+  --purple-900: #2f1458;
+  --purple-800: #4b2380;
+  --purple-700: #5e2d9e;
+  --purple-600: #7b35c9;
+  --purple-500: #9a55dd;
+  --purple-400: #b57bea;
+  --purple-200: #e3cdf7;
+  --purple-100: #f2e6fc;
+
+  /* Color: text */
+  --ink: #3a1b63;
+  --ink-muted: #7a5fa0;
+
+  /* Color: glass and status */
+  --white-glass: rgba(255, 255, 255, 0.35);
+  --white-glass-strong: rgba(255, 255, 255, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --danger: #e5091f;
+  --rec: #e5091f;
+  --bubble-in: rgba(0, 0, 0, 0.06);
+
+  /* Gradients */
+  --grad-page: linear-gradient(135deg, #b98be3 0%, #cfa4ec 30%, #f3c9d8 70%, #fbd9c7 100%);
+  --grad-sidebar: linear-gradient(180deg, #6a3aa8 0%, #4b2380 55%, #3f1d70 100%);
+  --grad-purple-soft: linear-gradient(135deg, #b57bea 0%, #9a55dd 100%);
+  --grad-tile-off: linear-gradient(160deg, #c9a0f0 0%, #a862e4 100%);
+  --grad-primary: linear-gradient(135deg, #8b43d6 0%, #7330c4 100%);
+  --grad-card-header: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0.3) 100%
+  );
+  /*
+   * DESIGN.md fills the active nav item with --grad-purple-soft, but white text on it is 3.0:1 to
+   * 4.5:1, under the 4.5:1 AA needs. This keeps the same hue and diagonal and is 4.5:1 or better.
+   */
+  --grad-nav-active: linear-gradient(135deg, #8a47d4 0%, #7b35c9 100%);
+
+  /* Radius */
+  --radius-shell: 36px;
+  --radius-card: 28px;
+  --radius-tile: 16px;
+  --radius-input: 20px;
+  --radius-pill: 999px;
+
+  /* Shadows: soft and tinted purple, never gray or black */
+  --shadow-shell: 0 30px 80px rgba(80, 30, 130, 0.25);
+  --shadow-card: 0 12px 32px rgba(90, 40, 150, 0.16);
+  --shadow-tile: 0 6px 16px rgba(90, 40, 150, 0.14);
+  --shadow-pill: 0 8px 20px rgba(90, 40, 150, 0.18);
+  --shadow-btn: 0 6px 14px rgba(115, 48, 196, 0.35);
+
+  /* Layout */
+  --sidebar-width: 236px;
+  --sidebar-width-collapsed: 72px;
+  --topbar-height: 80px;
+  --shell-margin: 28px;
+  --chat-width: 410px;
+}

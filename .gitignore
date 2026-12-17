@@ -40,3 +40,6 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Next.js generates this on every build
+next-env.d.ts
