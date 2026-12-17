@@ -83,7 +83,8 @@ jobs:
           KEYCLOAK_ADMIN_PASSWORD="$(rand)"
           S3_SECRET_KEY="$(rand)"
           WEB_SESSION_SECRET="$(rand)$(rand)"
-          for secret in "$POSTGRES_PASSWORD" "$LIVEKIT_API_SECRET" "$KEYCLOAK_ADMIN_PASSWORD" "$S3_SECRET_KEY" "$WEB_SESSION_SECRET"; do
+          GUEST_TOKEN_SECRET="$(rand)$(rand)"
+          for secret in "$POSTGRES_PASSWORD" "$LIVEKIT_API_SECRET" "$KEYCLOAK_ADMIN_PASSWORD" "$S3_SECRET_KEY" "$WEB_SESSION_SECRET" "$GUEST_TOKEN_SECRET"; do
             echo "::add-mask::$secret"
           done
           cat > .env <<EOF
@@ -105,6 +106,7 @@ jobs:
           AUTH_JWKS_URL=http://localhost:8080/realms/connecto/protocol/openid-connect/certs
           AUTH_WEB_CLIENT_ID=connecto-web
           WEB_SESSION_SECRET=$WEB_SESSION_SECRET
+          GUEST_TOKEN_SECRET=$GUEST_TOKEN_SECRET
           API_URL=http://localhost:4000
           NEXT_PUBLIC_REALTIME_URL=http://localhost:4000
           S3_ACCESS_KEY=e2e-s3

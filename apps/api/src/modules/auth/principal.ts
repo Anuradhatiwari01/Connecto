@@ -1,5 +1,6 @@
 import type { UserRole } from '@connecto/shared';
 
+import type { GuestPrincipal } from './guest-principal';
 import type { Identity } from './identity';
 
 /**
@@ -24,4 +25,6 @@ export interface AuthenticatedRequest {
   identity?: Identity;
   /** Set when the identity has an account. Absent for someone who has not joined an organization. */
   principal?: Principal;
+  /** Set instead of identity and principal for a guest, on a route marked @AllowGuest() only. */
+  guest?: GuestPrincipal;
 }

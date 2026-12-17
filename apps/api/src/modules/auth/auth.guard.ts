@@ -10,8 +10,12 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { ALLOW_GUEST_KEY } from './decorators/allow-guest.decorator';
 import { ALLOW_UNPROVISIONED_KEY } from './decorators/allow-unprovisioned.decorator';
 import { IS_PUBLIC_KEY } from './decorators/public.decorator';
+import { GuestCredentialService, isGuestToken } from './guest-credential.service';
+import type { GuestPrincipal } from './guest-principal';
+import { GUEST_RESOLVER, type GuestResolver } from './guest-resolver';
 import {
   InvalidTokenError,
   JwtVerifierService,
@@ -38,6 +42,8 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly verifier: JwtVerifierService,
     @Inject(PRINCIPAL_RESOLVER) private readonly resolver: PrincipalResolver,
+    private readonly guestCredentials: GuestCredentialService,
+    @Inject(GUEST_RESOLVER) private readonly guestResolver: GuestResolver,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -57,6 +63,17 @@ export class AuthGuard implements CanActivate {
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
       throw new UnauthorizedException();
+    }
+
+    // A guest credential is accepted only where the route says so. Anywhere else it goes to the
+    // member verifier, which refuses it (it is not an asymmetric token from our identity provider).
+    const allowGuest = this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_GUEST_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (allowGuest && isGuestToken(token)) {
+      request.guest = await this.authenticateGuest(token);
+      return true;
     }
 
     try {
@@ -86,6 +103,23 @@ export class AuthGuard implements CanActivate {
       throw new ForbiddenException('Create or join an organization first');
     }
     return true;
+  }
+
+  private async authenticateGuest(token: string): Promise<GuestPrincipal> {
+    try {
+      const claims = await this.guestCredentials.verify(token);
+      const guest = await this.guestResolver.resolve(claims);
+      if (guest) {
+        return guest;
+      }
+      this.logger.debug('Guest credential refused: no such guest');
+    } catch (error) {
+      if (!(error instanceof InvalidTokenError)) {
+        throw error;
+      }
+      this.logger.debug(`Guest credential refused: ${error.reason}`);
+    }
+    throw new UnauthorizedException();
   }
 }
 

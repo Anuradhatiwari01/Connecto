@@ -1,24 +1,13 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  GoneException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
-import type { AppEnv } from '../../config';
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
 import { LivekitTokenService } from '../livekit';
 import type { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
 import { normalizeJoinCode } from './join-code';
-import { verifyPasscode } from './passcode';
+import { JoinPolicy } from './join-policy';
 import { viewerOf } from './viewer';
-
-/** Invitees may join this long before the scheduled start. The host may join at any time. */
-const EARLY_JOIN_MS = 15 * 60 * 1000;
 
 type MeetingWithMyEntries = Meeting & { participants: MeetingParticipant[] };
 
@@ -29,17 +18,11 @@ type MeetingWithMyEntries = Meeting & { participants: MeetingParticipant[] };
  */
 @Injectable()
 export class MeetingJoinService {
-  private readonly passcodesEnabled: boolean;
-  private readonly waitingRoomEnabled: boolean;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly livekit: LivekitTokenService,
-    config: ConfigService<AppEnv, true>,
-  ) {
-    this.passcodesEnabled = config.get('FEATURE_MEETING_PASSCODE', { infer: true });
-    this.waitingRoomEnabled = config.get('FEATURE_WAITING_ROOM', { infer: true });
-  }
+    private readonly policy: JoinPolicy,
+  ) {}
 
   async join(
     principal: Principal,
@@ -65,10 +48,10 @@ export class MeetingJoinService {
     }
 
     // 2. The caller is allowed to know about it, so it is fine to say why they cannot join.
-    this.assertJoinable(meeting, isHost);
+    this.policy.assertJoinable(meeting, isHost);
     if (!isHost) {
-      await this.assertPasscode(meeting, input.passcode);
-      await this.assertAdmitted(entry);
+      await this.policy.assertPasscode(meeting, input.passcode);
+      await this.policy.assertAdmitted(entry);
     }
 
     // 3. Issue the token, then remember who this invitee turned out to be.
@@ -90,48 +73,6 @@ export class MeetingJoinService {
       meetingId: meeting.id,
       role,
     };
-  }
-
-  private assertJoinable(meeting: Meeting, isHost: boolean): void {
-    if (meeting.status === 'cancelled') {
-      throw new GoneException('This meeting was cancelled');
-    }
-    if (meeting.status === 'ended') {
-      throw new GoneException('This meeting has ended');
-    }
-    if (!isHost && meeting.scheduledAt) {
-      const opensAt = new Date(meeting.scheduledAt.getTime() - EARLY_JOIN_MS);
-      if (Date.now() < opensAt.getTime()) {
-        throw new ConflictException(`The meeting opens at ${opensAt.toISOString()}`);
-      }
-    }
-  }
-
-  /** Passcodes are a P1 feature. With the flag off nothing is checked or stored. */
-  private async assertPasscode(meeting: Meeting, passcode: string | undefined): Promise<void> {
-    if (!this.passcodesEnabled || !meeting.passcodeHash) {
-      return;
-    }
-    if (!passcode || !(await verifyPasscode(passcode, meeting.passcodeHash))) {
-      throw new ForbiddenException('Incorrect passcode');
-    }
-  }
-
-  /** The waiting room is a P1 feature. With the flag off everyone invited goes straight in. */
-  private async assertAdmitted(entry: MeetingParticipant | undefined): Promise<void> {
-    if (!this.waitingRoomEnabled || !entry || entry.admissionStatus === 'admitted') {
-      return;
-    }
-    if (entry.admissionStatus === 'denied') {
-      throw new ForbiddenException('The host did not admit you to this meeting');
-    }
-    if (entry.admissionStatus === null) {
-      await this.prisma.meetingParticipant.update({
-        where: { id: entry.id, organizationId: entry.organizationId },
-        data: { admissionStatus: 'waiting' },
-      });
-    }
-    throw new ForbiddenException('Waiting for the host to admit you');
   }
 
   private async linkInvitee(entry: MeetingParticipant, userId: string): Promise<void> {

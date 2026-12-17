@@ -19,3 +19,4 @@ process.env.AUTH_JWKS_URL = 'http://127.0.0.1:9/jwks';
 process.env.LIVEKIT_URL = 'ws://127.0.0.1:9';
 process.env.LIVEKIT_API_KEY = `API${randomBytes(6).toString('hex')}`;
 process.env.LIVEKIT_API_SECRET = randomBytes(32).toString('hex');
+process.env.GUEST_TOKEN_SECRET = randomBytes(32).toString('hex');

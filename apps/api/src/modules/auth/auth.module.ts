@@ -3,10 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { createRemoteJWKSet } from 'jose';
 
 import type { AppEnv } from '../../config';
+import { GuestCredentialService } from './guest-credential.service';
 import { JWKS_RESOLVER, JwtVerifierService } from './jwt-verifier.service';
 
 /**
- * Provides token verification. The guards themselves are registered globally in
+ * Provides token verification, for members (identity provider tokens) and for guests. The guards themselves are registered globally in
  * AppModule, in one list, because their order (rate limit, authenticate,
  * authorize) matters.
  */
@@ -24,7 +25,8 @@ import { JWKS_RESOLVER, JwtVerifierService } from './jwt-verifier.service';
         }),
     },
     JwtVerifierService,
+    GuestCredentialService,
   ],
-  exports: [JwtVerifierService],
+  exports: [JwtVerifierService, GuestCredentialService],
 })
 export class AuthModule {}

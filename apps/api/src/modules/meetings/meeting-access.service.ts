@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { MeetingStatus } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
-import type { Principal } from '../auth';
+import type { Actor, GuestPrincipal, Principal } from '../auth';
 import { viewerOf, visibleTo } from './viewer';
 
 /** What another module may know about a caller's relationship to a meeting. */
@@ -45,5 +45,41 @@ export class MeetingAccessService {
     const entry = meeting.participants.find((p) => p.userId === user.id) ?? meeting.participants[0];
     const refused = entry?.admissionStatus === 'waiting' || entry?.admissionStatus === 'denied';
     return { meetingId: meeting.id, status: meeting.status, isHost, admitted: isHost || !refused };
+  }
+
+  /** Access for whoever is calling: a member, or a guest. */
+  findForActor(actor: Actor, meetingId: string): Promise<MeetingAccess | null> {
+    return actor.kind === 'member'
+      ? this.find(actor.principal, meetingId)
+      : this.findForGuest(actor.guest, meetingId);
+  }
+
+  /**
+   * A guest's access: only to the one meeting their link was for. Null for any other meeting id,
+   * so a guest cannot tell another meeting exists.
+   */
+  async findForGuest(guest: GuestPrincipal, meetingId: string): Promise<MeetingAccess | null> {
+    if (guest.meetingId !== meetingId) {
+      return null;
+    }
+    const entry = await this.prisma.meetingParticipant.findFirst({
+      where: {
+        id: guest.participantId,
+        meetingId,
+        organizationId: guest.organizationId,
+        // The same conditions the credential was resolved with, so a revoked link stops a socket too.
+        userId: null,
+        inviteTokenHash: { not: null },
+        inviteTokenRevokedAt: null,
+        // The invitee row and its meeting must be in the same organization.
+        meeting: { organizationId: guest.organizationId },
+      },
+      select: { admissionStatus: true, meeting: { select: { status: true } } },
+    });
+    if (!entry) {
+      return null;
+    }
+    const refused = entry.admissionStatus === 'waiting' || entry.admissionStatus === 'denied';
+    return { meetingId, status: entry.meeting.status, isHost: false, admitted: !refused };
   }
 }

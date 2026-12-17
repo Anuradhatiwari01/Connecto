@@ -12,6 +12,7 @@ const valid = {
   LIVEKIT_URL: 'wss://media.example.com',
   LIVEKIT_API_KEY: 'api-key-id',
   LIVEKIT_API_SECRET: 'a'.repeat(32),
+  GUEST_TOKEN_SECRET: 'b'.repeat(32),
 };
 
 function problemsFor(raw: Record<string, unknown>): string[] {
@@ -108,7 +109,7 @@ describe('validateEnv', () => {
   });
 
   it('reports every missing variable at once', () => {
-    expect(problemsFor({})).toHaveLength(9);
+    expect(problemsFor({})).toHaveLength(10);
   });
 
   it('rejects the wrong URL scheme', () => {

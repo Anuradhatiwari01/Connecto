@@ -172,6 +172,7 @@ All configuration comes from environment variables. The API validates them at st
 | `LIVEKIT_URL` | LiveKit server URL used by the client |
 | `LIVEKIT_API_KEY` | LiveKit API key (server side only) |
 | `LIVEKIT_API_SECRET` | LiveKit API secret (server side only, at least 32 characters) |
+| `GUEST_TOKEN_SECRET` | Signs the credential a guest gets after joining with an invite link. Random, at least 32 characters, for example `openssl rand -base64 32`. Changing it ends guest sessions and nothing else |
 | `LIVEKIT_TOKEN_TTL_SECONDS` | Lifetime of media tokens in seconds. Default 300 |
 | `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for unfinished work (`true` or `false`). Default `false` |
 | `LIVEKIT_WEBHOOK_URL` | Optional, read by Compose only. Where the local LiveKit sends webhooks. Default `http://host.docker.internal:4000/webhooks/livekit`. Webhooks are signed with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, so there is no separate webhook key |

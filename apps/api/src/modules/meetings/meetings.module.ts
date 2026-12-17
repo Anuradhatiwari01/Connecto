@@ -1,8 +1,15 @@
 import { Module } from '@nestjs/common';
 
 import { PrismaModule } from '../../prisma';
+import { AuthModule, GUEST_RESOLVER } from '../auth';
 import { LivekitModule } from '../livekit';
 import { UsersModule } from '../users';
+import { GuestInviteService } from './guest-invite.service';
+import { GuestInvitesController } from './guest-invites.controller';
+import { GuestJoinController } from './guest-join.controller';
+import { GuestJoinService } from './guest-join.service';
+import { GuestSessionService } from './guest-session.service';
+import { JoinPolicy } from './join-policy';
 import { MeetingAccessService } from './meeting-access.service';
 import { MeetingJoinService } from './meeting-join.service';
 import { MeetingPresenceService } from './meeting-presence.service';
@@ -10,9 +17,20 @@ import { MeetingsController } from './meetings.controller';
 import { MeetingsService } from './meetings.service';
 
 @Module({
-  imports: [PrismaModule, LivekitModule, UsersModule],
-  controllers: [MeetingsController],
-  providers: [MeetingsService, MeetingJoinService, MeetingPresenceService, MeetingAccessService],
-  exports: [MeetingsService, MeetingAccessService],
+  imports: [PrismaModule, LivekitModule, UsersModule, AuthModule],
+  controllers: [MeetingsController, GuestJoinController, GuestInvitesController],
+  providers: [
+    MeetingsService,
+    MeetingJoinService,
+    JoinPolicy,
+    GuestInviteService,
+    GuestJoinService,
+    GuestSessionService,
+    // Auth defines the contract for turning a guest credential into a guest; this module owns the tables.
+    { provide: GUEST_RESOLVER, useExisting: GuestSessionService },
+    MeetingPresenceService,
+    MeetingAccessService,
+  ],
+  exports: [MeetingsService, MeetingAccessService, GuestInviteService, GUEST_RESOLVER],
 })
 export class MeetingsModule {}
