@@ -23,9 +23,12 @@ import { LeaveDialog } from './LeaveDialog';
 import { PagedGrid } from './PagedGrid';
 import { chooseShare, sharingAnnouncement, type ShareInfo } from './share-layout';
 import { ShareChooser, ShareLayout, ShareStageView } from './ShareLayout';
+import { HostNotice } from './HostNotice';
 import { ParticipantsPanel } from './ParticipantsPanel';
 import { ParticipantTile } from './ParticipantTile';
 import { useEndMeeting } from './use-end-meeting';
+import { useHostControls } from './use-host-controls';
+import { useHostNotice } from './use-host-notice';
 
 const CAMERA_TRACKS = [{ source: Track.Source.Camera, withPlaceholder: true }];
 const SCREEN_TRACKS = [Track.Source.ScreenShare];
@@ -102,6 +105,24 @@ export function CallRoom({
   const leaveRef = useRef<HTMLButtonElement>(null);
   const end = useEndMeeting(meetingId);
   const waiting = useWaitingList(meetingId, canEndForAll);
+  const hostControls = useHostControls(meetingId);
+  const selfMuting = useRef(false);
+  const hostNotice = useHostNotice(selfMuting);
+
+  async function toggleMic() {
+    onProblem(null);
+    selfMuting.current = true;
+    try {
+      await mic.toggle();
+    } finally {
+      selfMuting.current = false;
+    }
+  }
+
+  function toggleCamera() {
+    onProblem(null);
+    void camera.toggle();
+  }
 
   function endForEveryone() {
     onEndingChange(true);
@@ -131,6 +152,17 @@ export function CallRoom({
         </p>
       )}
 
+      {hostNotice.notice && (
+        <HostNotice
+          kind={hostNotice.notice}
+          micOn={mic.enabled}
+          cameraOn={camera.enabled}
+          onTurnOnMic={() => void toggleMic()}
+          onTurnOffCamera={toggleCamera}
+          onDismiss={hostNotice.dismiss}
+        />
+      )}
+
       <div className={panel ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : undefined}>
         {shown ? (
           <ShareLayout
@@ -154,6 +186,15 @@ export function CallRoom({
           <aside aria-label="Participants" className="glass-strong rounded-card p-4">
             <ParticipantsPanel
               participants={participants}
+              host={
+                canEndForAll
+                  ? {
+                      onAct: (identity, action) => hostControls.mutate({ identity, action }),
+                      pending: hostControls.isPending,
+                      failed: hostControls.isError,
+                    }
+                  : undefined
+              }
               waiting={
                 <WaitingList
                   entries={waiting.entries}
@@ -200,14 +241,8 @@ export function CallRoom({
           sharing={share.enabled}
           panel={panel}
           waitingCount={waiting.entries.length}
-          onToggleMic={() => {
-            onProblem(null);
-            void mic.toggle();
-          }}
-          onToggleCamera={() => {
-            onProblem(null);
-            void camera.toggle();
-          }}
+          onToggleMic={() => void toggleMic()}
+          onToggleCamera={toggleCamera}
           onToggleShare={() => {
             // A new attempt starts clean: an old "did not start" message must not outlive a success.
             onProblem(null);

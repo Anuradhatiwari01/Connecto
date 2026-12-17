@@ -2,19 +2,9 @@ import type { Participant, TrackPublication } from 'livekit-client';
 
 type Listener = (...args: unknown[]) => void;
 
-/** The small part of a LiveKit participant the call screen reads, with working on/off/emit. */
-export class FakeParticipant {
+/** A working on/off/emit, the way LiveKit objects have it. */
+class FakeEmitter {
   private readonly listeners = new Map<string, Set<Listener>>();
-  isMicrophoneEnabled: boolean;
-
-  constructor(
-    readonly identity: string,
-    readonly name: string,
-    readonly isLocal = false,
-    mic = false,
-  ) {
-    this.isMicrophoneEnabled = mic;
-  }
 
   on(event: string, listener: Listener) {
     if (!this.listeners.has(event)) this.listeners.set(event, new Set());
@@ -27,16 +17,38 @@ export class FakeParticipant {
     return this;
   }
 
-  emit(event: string) {
-    this.listeners.get(event)?.forEach((listener) => listener());
+  emit(event: string, ...args: unknown[]) {
+    this.listeners.get(event)?.forEach((listener) => listener(...args));
   }
 
   listenerCount() {
     return [...this.listeners.values()].reduce((total, set) => total + set.size, 0);
   }
+}
+
+/** The small part of a LiveKit participant the call screen reads, with working on/off/emit. */
+export class FakeParticipant extends FakeEmitter {
+  isMicrophoneEnabled: boolean;
+
+  constructor(
+    readonly identity: string,
+    readonly name: string,
+    readonly isLocal = false,
+    mic = false,
+  ) {
+    super();
+    this.isMicrophoneEnabled = mic;
+  }
 
   asParticipant() {
     return this as unknown as Participant;
+  }
+}
+
+/** The part of a LiveKit room the call screen listens to: events, and who you are in it. */
+export class FakeRoom extends FakeEmitter {
+  constructor(readonly localParticipant: FakeParticipant) {
+    super();
   }
 }
 
