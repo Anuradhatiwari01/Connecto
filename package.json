@@ -5,7 +5,7 @@
   "description": "Connecto video consultation platform",
   "packageManager": "pnpm@9.15.9",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.9"
   },
   "scripts": {
     "dev": "turbo run dev",

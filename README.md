@@ -70,7 +70,7 @@ PostgreSQL   Redis + BullMQ         S3 storage + CDN
 
 ## Prerequisites
 
-- Node.js (current LTS)
+- Node.js 22.9 or newer (the web scripts load the root `.env` with `--env-file-if-exists`)
 - pnpm
 - Docker and Docker Compose
 - Git
@@ -150,7 +150,7 @@ pnpm dev
 
 | App | Default URL |
 |---|---|
-| Web | http://localhost:3000 |
+| Web | http://localhost:3000 (sign in goes through Keycloak and back; a new person is asked to create an organization) |
 | API | http://localhost:4000 |
 | API docs (Swagger) | http://localhost:4000/docs |
 
@@ -184,7 +184,10 @@ All configuration comes from environment variables. The API validates them at st
 | `CDN_BASE_URL` | Base URL for signed asset delivery |
 | `SMTP_URL` | Email delivery (or provider API key) |
 | `SENTRY_DSN` | Error reporting (optional locally) |
-| `APP_BASE_URL` | Public web URL used in invite links |
+| `AUTH_WEB_CLIENT_ID` | Keycloak client the web app signs in with. Default `connecto-web` |
+| `WEB_SESSION_SECRET` | Encrypts the web session cookie. Random, at least 32 characters, for example `openssl rand -base64 32`. Changing it signs everyone out |
+| `API_URL` | Where the web app forwards `/api` calls. Default `http://localhost:4000`. Read when the web app is built |
+| `APP_BASE_URL` | Public web URL used in invite links, sign-in redirects and cookie flags (cookies are Secure when it is https) |
 
 **Security:** never commit real values, and never paste secrets into issues, pull requests or logs. Use your cloud secret manager and GitHub Actions secrets for staging and production.
 

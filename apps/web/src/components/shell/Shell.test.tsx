@@ -149,10 +149,33 @@ describe('TopBar', () => {
       ['Settings', '/settings'],
       ['Support', '/support'],
       ['FAQ', '/faq'],
+      ['Sign out', null],
     ]);
 
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('reaches Sign out by keyboard, and it submits the logout form', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<TopBar />);
+    const logout = container.querySelector<HTMLFormElement>('form[action="/auth/logout"]');
+    expect(logout).not.toBeNull();
+    expect(logout).toHaveAttribute('method', 'post');
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    logout?.addEventListener('submit', submit);
+
+    screen.getByRole('button', { name: 'Account menu' }).focus();
+    await user.keyboard('{Enter}');
+    const menu = await screen.findByRole('menu');
+    await user.keyboard('{End}');
+
+    const signOut = within(menu).getByRole('menuitem', { name: 'Sign out' });
+    expect(signOut).toHaveFocus();
+    expect(signOut).toHaveAttribute('form', logout?.id);
+
+    await user.keyboard('{Enter}');
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 });
