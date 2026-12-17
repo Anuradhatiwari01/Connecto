@@ -201,6 +201,9 @@ importers:
       react-hook-form:
         specifier: ^7
         version: 7.93.0(@types/react@19.3.4)(react@19.3.1)
+      socket.io-client:
+        specifier: ^4.8
+        version: 4.8.4
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3

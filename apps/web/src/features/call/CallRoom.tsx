@@ -14,6 +14,7 @@ import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { primaryButton } from '@/components/ui/button-styles';
+import { ChatPanel } from '@/features/chat';
 import { ControlBar, type SidePanel } from './ControlBar';
 import { describeToggleError, SCREEN_SHARE_UNSUPPORTED } from './device-problem';
 import { localFirst } from './grid-layout';
@@ -144,19 +145,18 @@ export function CallRoom({
         ) : (
           <PagedGrid tiles={tiles} dimmed={reconnecting} />
         )}
-        {panel && (
-          <aside
-            aria-label={panel === 'chat' ? 'Chat' : 'Participants'}
-            className="glass-strong rounded-card p-4"
-          >
-            {panel === 'participants' ? (
-              <ParticipantsPanel participants={participants} />
-            ) : (
-              <>
-                <h3 className="text-lg font-semibold text-purple-800">Chat</h3>
-                <p className="mt-2 text-base text-ink">Chat is not available yet.</p>
-              </>
-            )}
+        {panel === 'participants' && (
+          <aside aria-label="Participants" className="glass-strong rounded-card p-4">
+            <ParticipantsPanel participants={participants} />
+          </aside>
+        )}
+        {panel === 'chat' && (
+          // The panel is as tall as the video area beside it, with its own scroll for messages.
+          // On narrow screens, where it sits below the video, it gets a height of its own.
+          <aside aria-label="Chat" className="glass-strong relative min-h-96 rounded-card p-4">
+            <div className="absolute inset-4">
+              <ChatPanel meetingId={meetingId} />
+            </div>
           </aside>
         )}
       </div>
