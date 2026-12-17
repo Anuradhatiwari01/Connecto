@@ -38,8 +38,18 @@ export interface CreateMeetingBody {
   invitees?: string[];
 }
 
-/** The part of POST /meetings/:code/join the page uses. The room token is not kept. */
+/** The part of POST /meetings/:code/join the pre-join page needs to start. The token is dropped. */
 export interface JoinCheck {
   meetingId: string;
   role: 'host' | 'participant';
+}
+
+/** POST /meetings/:code/join: everything needed to connect to the room. */
+export interface JoinResponse extends JoinCheck {
+  /** LiveKit access token. Valid for one room and a few minutes. */
+  token: string;
+  url: string;
+  roomName: string;
+  /** When the token stops working (ISO time). */
+  expiresAt: string;
 }

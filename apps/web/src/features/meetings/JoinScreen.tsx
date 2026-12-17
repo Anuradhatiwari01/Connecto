@@ -1,12 +1,13 @@
 'use client';
 
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import Link from 'next/link';
 
 import { primaryButton, secondaryButton } from '@/components/ui/button-styles';
 import { ApiError } from '@/lib/api/errors';
 import { describeJoinProblem } from './join-problem';
 import { parseJoinInput } from './join-input';
+import { PreJoinScreen } from './prejoin/PreJoinScreen';
 import { useJoinCheck } from './use-meetings';
 
 function Card({ children }: { children: React.ReactNode }) {
@@ -16,8 +17,9 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * What /join/<code> shows. It asks the API whether this person may join and explains the answer.
- * Device checks and the call come in later steps; for now a successful check ends here.
+ * What /join/<code> shows. It asks the API whether this person may join and explains a refusal;
+ * if they may, it shows the pre-join screen. The check comes first so a cancelled or ended
+ * meeting is explained before anyone is asked for their camera.
  */
 export function JoinScreen({ code }: { code: string }) {
   const normalized = parseJoinInput(code);
@@ -67,19 +69,5 @@ export function JoinScreen({ code }: { code: string }) {
     );
   }
 
-  return (
-    <Card>
-      <h2 className="flex items-center gap-3 text-[22px] leading-7 font-bold text-purple-800">
-        <CircleCheck className="size-6 shrink-0" aria-hidden="true" />
-        You can join this consultation
-      </h2>
-      <p role="status" className="text-base text-ink">
-        {check.data.role === 'host' ? 'You are the host.' : 'You are invited.'} The camera and
-        microphone check, and the call itself, arrive in the next steps.
-      </p>
-      <Link href="/" className={secondaryButton}>
-        Back to home
-      </Link>
-    </Card>
-  );
+  return <PreJoinScreen code={normalized} meetingId={check.data.meetingId} />;
 }

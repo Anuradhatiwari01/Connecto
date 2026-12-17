@@ -36,6 +36,8 @@
   --grad-sidebar: linear-gradient(180deg, #6a3aa8 0%, #4b2380 55%, #3f1d70 100%);
   --grad-purple-soft: linear-gradient(135deg, #b57bea 0%, #9a55dd 100%);
   --grad-tile-off: linear-gradient(160deg, #c9a0f0 0%, #a862e4 100%);
+  /* Name tag on a video tile, dark so white text reads over any video. */
+  --surface-name-tag: rgba(40, 20, 70, 0.55);
   --grad-primary: linear-gradient(135deg, #8b43d6 0%, #7330c4 100%);
   --grad-card-header: linear-gradient(
     180deg,

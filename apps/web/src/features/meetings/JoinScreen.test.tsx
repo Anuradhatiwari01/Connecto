@@ -1,20 +1,28 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api/errors';
-import { renderApp } from '@/testing/app-render';
+import { makeMeeting, renderApp } from '@/testing/app-render';
+import { installFakeMedia } from '@/testing/fake-media';
 import { JoinScreen } from './JoinScreen';
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock('@/features/auth/api', () => ({ api: { get: vi.fn(), post } }));
+const { get, post, push } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }));
+vi.mock('@/features/auth/api', () => ({ api: { get, post } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 const CODE = 'k3mq-x7dp-2wzn-hb4a';
 
 describe('JoinScreen', () => {
+  let media: ReturnType<typeof installFakeMedia>;
+
   beforeEach(() => {
+    media = installFakeMedia();
+    get.mockReset().mockResolvedValue(makeMeeting({ id: 'm1' }));
     post.mockReset();
+    push.mockReset();
   });
+  afterEach(() => media.uninstall());
 
   it('checks the invitation with the code in its canonical form, and shows it while waiting', async () => {
     post.mockReturnValue(new Promise(() => {}));
@@ -28,28 +36,40 @@ describe('JoinScreen', () => {
     );
   });
 
-  it('tells the host and an invitee they can join, and does not keep the room token', async () => {
+  it('shows the pre-join screen once the check passes, and does not show the room token', async () => {
     post.mockResolvedValue({
       token: 'secret-room-token',
       url: 'wss://x',
       meetingId: 'm1',
       role: 'host',
+      roomName: 'meeting-m1',
+      expiresAt: '2026-12-17T12:05:00.000Z',
     });
     const { container } = renderApp(<JoinScreen code={CODE} />);
 
-    expect(
-      await screen.findByRole('heading', { name: 'You can join this consultation' }),
-    ).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('You are the host.');
+    expect(await screen.findByRole('heading', { name: 'Ready to join?' })).toBeVisible();
     expect(container).not.toHaveTextContent('secret-room-token');
-    expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('button', { name: 'Join now' })).toBeVisible();
   });
 
-  it('says "invited" for a participant', async () => {
-    post.mockResolvedValue({ meetingId: 'm1', role: 'participant' });
+  it('gets a fresh token only when Join is pressed, because room tokens last just minutes', async () => {
+    post.mockResolvedValue({
+      token: 't',
+      url: 'wss://x',
+      meetingId: 'm1',
+      role: 'participant',
+      roomName: 'r',
+      expiresAt: '2026-12-17T12:05:00.000Z',
+    });
+    const user = userEvent.setup();
     renderApp(<JoinScreen code={CODE} />);
+    await screen.findByRole('heading', { name: 'Ready to join?' });
+    expect(post).toHaveBeenCalledTimes(1);
 
-    expect(await screen.findByText(/You are invited\./)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Join now' }));
+
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`/call/${CODE}`));
+    expect(post).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -80,9 +100,7 @@ describe('JoinScreen', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'You can join this consultation' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Ready to join?' })).toBeVisible();
   });
 
   it('does not offer Try again for a cancelled meeting', async () => {
