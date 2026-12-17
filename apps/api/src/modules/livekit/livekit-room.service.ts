@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { RoomServiceClient, TwirpError } from 'livekit-server-sdk';
+import { HOST_CAMERA_OFF_REQUEST_TOPIC } from '@connecto/shared';
+import { DataPacket_Kind, RoomServiceClient, TrackSource, TwirpError } from 'livekit-server-sdk';
 
 import type { AppEnv } from '../../config';
 import { roomNameForMeeting } from './room-name';
@@ -36,15 +37,52 @@ export class LivekitRoomService {
    * (nobody ever joined, or it already closed) counts as closed.
    */
   async closeRoom(meetingId: string): Promise<void> {
-    const name = roomNameForMeeting(meetingId);
+    const room = roomNameForMeeting(meetingId);
+    await this.control(room, () => this.client.deleteRoom(room));
+  }
+
+  /** Mutes the person's microphone. Someone not in the call, or with no microphone on, has nothing to mute. */
+  async muteMicrophone(meetingId: string, identity: string): Promise<void> {
+    const room = roomNameForMeeting(meetingId);
+    await this.control(room, async () => {
+      const participant = await this.client.getParticipant(room, identity);
+      const microphone = participant.tracks.find((track) => track.source === TrackSource.MICROPHONE);
+      if (microphone) {
+        await this.client.mutePublishedTrack(room, identity, microphone.sid, true);
+      }
+    });
+  }
+
+  /** Sends the person a request to turn their camera off. Their app decides what to do with it. */
+  async requestCameraOff(meetingId: string, identity: string): Promise<void> {
+    const room = roomNameForMeeting(meetingId);
+    await this.control(room, () =>
+      this.client.sendData(room, new Uint8Array(), DataPacket_Kind.RELIABLE, {
+        destinationIdentities: [identity],
+        topic: HOST_CAMERA_OFF_REQUEST_TOPIC,
+      }),
+    );
+  }
+
+  /** Disconnects the person from the call. Someone not in the call is already removed. */
+  async removeParticipant(meetingId: string, identity: string): Promise<void> {
+    const room = roomNameForMeeting(meetingId);
+    await this.control(room, () => this.client.removeParticipant(room, identity));
+  }
+
+  /**
+   * Runs one request to the media server. A 404 means the room or the person is already gone,
+   * which is the state the caller wanted. Any other failure is logged and reported as unavailable.
+   */
+  private async control(room: string, request: () => Promise<void>): Promise<void> {
     try {
-      await withTimeout(this.client.deleteRoom(name), REQUEST_TIMEOUT_MS);
+      await withTimeout(request(), REQUEST_TIMEOUT_MS);
     } catch (error) {
       if (error instanceof TwirpError && error.status === 404) {
         return;
       }
       this.logger.warn(
-        `Could not close room ${name}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        `Media request for room ${room} failed: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
       throw new RoomControlUnavailableError();
     }

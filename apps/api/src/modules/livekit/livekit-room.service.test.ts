@@ -9,6 +9,8 @@ import type { AppEnv } from '../../config';
 import { LivekitRoomService, RoomControlUnavailableError } from './livekit-room.service';
 
 const MEETING_ID = '0192f6a0-0000-7000-8000-000000000001';
+const ROOM = `meeting-${MEETING_ID}`;
+const IDENTITY = '0192f6a0-0000-7000-8000-000000000002';
 const KEY = 'APItestkey';
 const SECRET = 'x'.repeat(40);
 
@@ -24,6 +26,7 @@ describe('LivekitRoomService', () => {
   let seen: Seen[];
   let respond: (status: number, body: object) => void;
   let nextReply: { status: number; body: object; delayMs?: number };
+  let queuedReplies: (typeof nextReply)[];
 
   const service = (livekitUrl: string) =>
     new LivekitRoomService({
@@ -41,7 +44,7 @@ describe('LivekitRoomService', () => {
           authorization: req.headers.authorization,
           body: Buffer.concat(chunks).toString(),
         });
-        const reply = nextReply;
+        const reply = queuedReplies.shift() ?? nextReply;
         setTimeout(() => {
           res.writeHead(reply.status, { 'content-type': 'application/json' });
           res.end(JSON.stringify(reply.body));
@@ -62,6 +65,7 @@ describe('LivekitRoomService', () => {
 
   beforeEach(() => {
     seen = [];
+    queuedReplies = [];
     respond(200, {});
   });
 
@@ -104,5 +108,58 @@ describe('LivekitRoomService', () => {
   it('refuses an id that is not a meeting id, so it cannot name an arbitrary room', async () => {
     await expect(service(url).closeRoom('lobby')).rejects.toThrow('UUID');
     expect(seen).toHaveLength(0);
+  });
+
+  it('mutes the microphone track the person publishes', async () => {
+    queuedReplies.push({
+      status: 200,
+      body: { identity: IDENTITY, tracks: [{ sid: 'TR_mic', source: 'MICROPHONE' }] },
+    });
+
+    await service(url).muteMicrophone(MEETING_ID, IDENTITY);
+
+    expect(seen.map((r) => r.path)).toEqual([
+      '/twirp/livekit.RoomService/GetParticipant',
+      '/twirp/livekit.RoomService/MutePublishedTrack',
+    ]);
+    expect(JSON.parse(seen[1]?.body ?? '{}')).toEqual({
+      room: ROOM,
+      identity: IDENTITY,
+      trackSid: 'TR_mic',
+      muted: true,
+    });
+  });
+
+  it('does nothing when the person has no microphone published', async () => {
+    queuedReplies.push({ status: 200, body: { identity: IDENTITY, tracks: [] } });
+
+    await service(url).muteMicrophone(MEETING_ID, IDENTITY);
+
+    expect(seen).toHaveLength(1);
+  });
+
+  it('sends a camera-off request only to that person, on its own topic', async () => {
+    await service(url).requestCameraOff(MEETING_ID, IDENTITY);
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.path).toBe('/twirp/livekit.RoomService/SendData');
+    expect(JSON.parse(seen[0]?.body ?? '{}')).toMatchObject({
+      room: ROOM,
+      topic: 'host.camera-off-request',
+      destinationIdentities: [IDENTITY],
+    });
+  });
+
+  it('removes the person from the room', async () => {
+    await service(url).removeParticipant(MEETING_ID, IDENTITY);
+
+    expect(seen[0]?.path).toBe('/twirp/livekit.RoomService/RemoveParticipant');
+    expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({ room: ROOM, identity: IDENTITY });
+  });
+
+  it('treats a person who is not in the room as already removed', async () => {
+    respond(404, { code: 'not_found', msg: 'participant does not exist' });
+
+    await expect(service(url).removeParticipant(MEETING_ID, IDENTITY)).resolves.toBeUndefined();
   });
 });

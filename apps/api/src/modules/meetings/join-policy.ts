@@ -54,19 +54,20 @@ export class JoinPolicy {
 
   /**
    * The waiting room is a P1 feature: it applies only with the global flag on and the host having
-   * switched it on for this meeting. Someone the host denied stays refused. A person who is not
-   * admitted yet is put in the waiting list and the caller is told to hold them back.
+   * switched it on for this meeting. Someone the host denied or removed stays refused whatever the
+   * flags say. A person who is not admitted yet is put in the waiting list and the caller is told
+   * to hold them back.
    */
   async admission(
     meeting: Meeting,
     entry: MeetingParticipant | undefined,
     who: { name: string; guest: boolean },
   ): Promise<'admitted' | 'waiting'> {
+    if (entry?.admissionStatus === 'denied') {
+      throw new ForbiddenException('The host did not admit you to this meeting');
+    }
     if (!this.waitingRoomEnabled || !entry || entry.admissionStatus === 'admitted') {
       return 'admitted';
-    }
-    if (entry.admissionStatus === 'denied') {
-      throw new ForbiddenException('The host did not admit you to this meeting');
     }
     if (!meeting.waitingRoomEnabled) {
       return 'admitted';
