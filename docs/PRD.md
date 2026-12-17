@@ -51,13 +51,13 @@ Priorities: **P0** launch blocker, **P1** needed soon after launch, **P2** later
 | ID | Epic | Priority | Phase |
 |---|---|---|---|
 | E1 | Foundation and accounts | P0 | 1 |
-| E2 | Meetings and joining | P0 | 1 to 2 |
-| E3 | Video call experience | P0 | 2 |
-| E4 | In-call chat | P0 | 2 |
+| E2 | Meetings and joining | P0 | 1 to 3, FIR-1 |
+| E3 | Video call experience | P0 | 2, FIR-1 |
+| E4 | In-call chat | P0 | 2 to 3, FIR-1 |
 | E5 | Host controls and waiting room | P1 | 3 |
 | E6 | Recording | P1 | 3 |
 | E7 | Session tools (notes, goals, transcriptions, tools menu) | P1 | 3 |
-| E8 | Meeting history | P1 | 2 to 3 |
+| E8 | Meeting history | P1 | 2 to 3, FIR-1 |
 | E9 | Notifications and scheduling | P1 | 3 |
 | E10 | Organizations and admin | P2 | 4 |
 | E11 | Quality, analytics and reliability | P1 | ongoing |
@@ -300,11 +300,41 @@ The product handles personal and possibly health-related conversations. Before l
 | Phase | Weeks | Scope |
 |---|---|---|
 | 1. Foundation | 1 to 2 | Monorepo, CI/CD, database schema, auth, meetings API, token endpoint |
-| 2. MVP | 3 to 6 | Web app shell from `DESIGN.md`, join flow, video grid, controls, chat, meeting history, LiveKit webhooks |
-| 3. Product | 7 to 12 | Scheduling, waiting room, host controls, recording, notes, goal tracker, transcriptions, notifications |
+| 2. MVP (complete) | 3 to 6 | Web app shell from `DESIGN.md`, join flow, video grid, controls, chat, meeting history, LiveKit webhooks, end-to-end and accessibility tests |
+| 3. Product | 7 to 12 | Scheduling (edit, reschedule, cancel, schedule screen), guest join, waiting room, host controls, recording, notes, goal tracker, transcriptions, notifications |
+| FIR-1. Feature Improvement Release | After 3 | The Phase 2 items listed below that were deliberately left out |
 | 4. Scale | After 12 | Organizations and admin, SSO, analytics, self-hosted multi-region media, optional E2EE, mobile apps |
 
 Each phase ships behind feature flags where work is incomplete.
+
+### 10.1 Feature Improvement Release 1 (FIR-1)
+
+Phase 2 shipped its P0 scope. These P1 and P2 requirements were left out on purpose and are planned
+after Phase 3. Nothing in Phase 3 depends on them. Their priority in section 4 does not change.
+
+| ID | Item |
+|---|---|
+| FR-4.4 | Read receipts and typing indicator |
+| FR-4.5 | Emoji picker |
+| FR-4.6 | Image and file attachments |
+| FR-4.8 | Lists, bold and links in messages |
+| FR-3.7 | Pin and spotlight a participant |
+| FR-3.8 | Raise hand and reactions |
+| FR-3.11 | Background blur and virtual backgrounds |
+| FR-2.7 | Passcode: setting one when creating a meeting. The join check already exists behind `FEATURE_MEETING_PASSCODE` |
+| FR-8.3 | Search and filter meetings |
+| (design) | A History entry in the sidebar, which needs a change to `DESIGN.md` section 5.1 |
+| (chore) | `.gitattributes` for line endings, and a typed API client generated from the OpenAPI spec |
+
+Pulled into Phase 3 because Phase 3 depends on them:
+
+| ID | Why it is in Phase 3 |
+|---|---|
+| FR-2.6 | Edit, reschedule and cancel. Reminders, updated invitations and the schedule screen need meetings to change after creation |
+| FR-2.8 | Guest join. Meetings are scoped to the host's organization, so invitees outside it cannot join without it. Invitation emails and the waiting room need it |
+| FR-4.7 | Unread count badge. FR-9.3 asks for a badge for new chat messages |
+
+The notes, goals, transcript and recording sections of FR-8.2 arrive with the Phase 3 feature each one shows.
 
 ## 11. Dependencies and assumptions
 
