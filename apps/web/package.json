@@ -30,7 +30,8 @@
     "react-dom": "^19.3",
     "react-hook-form": "^7",
     "tailwind-merge": "^3.7.3",
-    "zod": "^4"
+    "zod": "^4",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@connecto/config": "workspace:*",

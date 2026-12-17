@@ -34,6 +34,7 @@
   --color-glass-strong: var(--white-glass-strong);
   --color-glass-border: var(--glass-border);
   --color-bubble-in: var(--bubble-in);
+  --color-name-tag: var(--surface-name-tag);
 
   --radius-shell: var(--radius-shell);
   --radius-card: var(--radius-card);
