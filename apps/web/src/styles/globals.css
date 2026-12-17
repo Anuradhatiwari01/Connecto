@@ -40,6 +40,7 @@
   --radius-card: var(--radius-card);
   --radius-tile: var(--radius-tile);
   --radius-input: var(--radius-input);
+  --radius-pill: var(--radius-pill);
 
   --shadow-shell: var(--shadow-shell);
   --shadow-card: var(--shadow-card);

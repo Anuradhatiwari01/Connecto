@@ -131,6 +131,7 @@ describe('PreJoinScreen', () => {
       token: 'room-token',
       url: 'wss://media.example.com',
       roomName: 'meeting-m1',
+      title: 'Morning check-in',
       expiresAt: '2026-12-17T12:05:00.000Z',
       micEnabled: true,
       cameraEnabled: false,

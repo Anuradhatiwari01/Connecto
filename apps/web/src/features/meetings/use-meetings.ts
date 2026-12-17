@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/features/auth/api';
+import { MEETINGS_KEY } from '@/lib/query-keys';
 import type { CreateMeetingBody, JoinCheck, JoinResponse, Meeting, MeetingList } from './types';
 
-export const MEETINGS_KEY = ['meetings'] as const;
 export const UPCOMING_KEY = [...MEETINGS_KEY, 'upcoming'] as const;
 const PAGE_SIZE = 20;
 

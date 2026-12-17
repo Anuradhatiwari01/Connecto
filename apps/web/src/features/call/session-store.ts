@@ -11,6 +11,8 @@ export interface CallSession {
   /** The LiveKit server to connect to. */
   url: string;
   roomName: string;
+  /** The meeting's title, if pre-join could load it. Only used for the heading. */
+  title?: string;
   /** When the token stops working (ISO time). Connect before then. */
   expiresAt: string;
   /** The choices made on the pre-join screen. */
