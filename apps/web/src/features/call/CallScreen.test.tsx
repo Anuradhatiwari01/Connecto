@@ -25,13 +25,18 @@ type RoomProps = {
   onMediaDeviceFailure: (failure?: MediaDeviceFailure, kind?: MediaDeviceKind) => void;
 };
 
-const { lk, post, push, replace, router } = vi.hoisted(() => {
+const { fake } = await vi.hoisted(async () => {
+  const { createFakeSocket } = await import('@/testing/fake-socket');
+  return { fake: createFakeSocket() };
+});
+const { lk, get, post, push, replace, router } = vi.hoisted(() => {
   const push = vi.fn();
   const replace = vi.fn();
   return {
     push,
     replace,
     router: { push, replace },
+    get: vi.fn(),
     post: vi.fn(),
     lk: {
       roomProps: {} as unknown as RoomProps,
@@ -51,7 +56,10 @@ const { lk, post, push, replace, router } = vi.hoisted(() => {
 });
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
-vi.mock('@/features/auth/api', () => ({ api: { get: vi.fn(), post } }));
+vi.mock('@/features/auth/api', () => ({ api: { get, post } }));
+vi.mock('@/features/auth/token', () => ({ getAccessToken: vi.fn() }));
+// A host listens for the waiting room over a socket. Here the test plays the server.
+vi.mock('socket.io-client', () => ({ io: () => fake }));
 // The chat has its own tests. Here only the panel's place in the call matters, and the real one
 // would open a socket and call the API.
 vi.mock('@/features/chat', () => ({
@@ -127,6 +135,8 @@ describe('CallScreen', () => {
     push.mockReset();
     replace.mockReset();
     post.mockReset();
+    get.mockReset().mockResolvedValue({ items: [] });
+    fake.reset();
     lk.state = ConnectionState.Connected;
     lk.enabled = {};
     lk.toggles = {};
@@ -701,6 +711,63 @@ describe('CallScreen', () => {
 
       expect(screen.getByTestId('room')).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /disconnected|ended/ })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the waiting room, for the host', () => {
+    const priya = {
+      participantId: 'p1',
+      name: 'Priya Rao',
+      guest: true,
+      waitingSince: new Date().toISOString(),
+    };
+
+    it('shows the host who is waiting, on the button, to screen readers, and in the panel', async () => {
+      get.mockResolvedValue({ items: [priya] });
+      const { user } = renderCall({ role: 'host' });
+
+      expect(get).toHaveBeenCalledWith('/meetings/m1/waiting', expect.anything());
+      expect(await screen.findByText('Priya Rao is waiting to be admitted.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Participants, 1 waiting' }));
+
+      const panel = screen.getByRole('complementary', { name: 'Participants' });
+      expect(within(panel).getByRole('heading', { name: /Waiting to join/ })).toBeVisible();
+      expect(within(panel).getByText('Priya Rao')).toBeVisible();
+    });
+
+    it('admits a person with one press, and the list follows', async () => {
+      get.mockResolvedValue({ items: [priya] });
+      post.mockResolvedValue(undefined);
+      const { user } = renderCall({ role: 'host' });
+      await user.click(await screen.findByRole('button', { name: 'Participants, 1 waiting' }));
+
+      await user.click(screen.getByRole('button', { name: 'Admit Priya Rao' }));
+
+      expect(post).toHaveBeenCalledWith('/meetings/m1/waiting/p1/admit');
+      act(() =>
+        fake.receive('waiting.left', { meetingId: 'm1', participantId: 'p1', outcome: 'admitted' }),
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Participants' })).toBeVisible(),
+      );
+    });
+
+    it('hears about someone who starts waiting while the panel is closed', async () => {
+      const { user } = renderCall({ role: 'host' });
+      await waitFor(() => expect(get).toHaveBeenCalled());
+      act(() => fake.receive('connect'));
+      act(() => fake.receive('waiting.joined', { meetingId: 'm1', ...priya }));
+
+      expect(await screen.findByText('Priya Rao is waiting to be admitted.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Participants, 1 waiting' })).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Participants, 1 waiting' }));
+    });
+
+    it('is not offered to someone who is not the host, and asks nothing for them', () => {
+      renderCall({ role: 'participant' });
+
+      expect(get).not.toHaveBeenCalled();
+      expect(fake.handlers.size).toBe(0);
     });
   });
 });

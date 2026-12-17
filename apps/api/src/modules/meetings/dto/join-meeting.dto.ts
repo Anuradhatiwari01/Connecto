@@ -15,6 +15,9 @@ export class JoinMeetingDto {
 }
 
 export class JoinMeetingResponseDto {
+  @ApiProperty({ enum: ['admitted'], description: 'Tells this answer from the waiting one.' })
+  status!: 'admitted';
+
   @ApiProperty({ description: 'LiveKit access token. Valid for one room and a few minutes.' })
   token!: string;
 
@@ -38,4 +41,19 @@ export class JoinMeetingResponseDto {
 
   @ApiProperty({ enum: ['host', 'participant'] })
   role!: 'host' | 'participant';
+}
+
+export class MemberWaitingDto {
+  @ApiProperty({
+    enum: ['waiting'],
+    description:
+      'The host has not admitted you yet. There is no media token. Listen on the chat socket (waiting.enter) and join again once admitted.',
+  })
+  status!: 'waiting';
+
+  @ApiProperty({ format: 'uuid' })
+  meetingId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'Your entry in the waiting list.' })
+  participantId!: string;
 }

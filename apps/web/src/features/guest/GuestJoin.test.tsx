@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,16 @@ const CREDENTIAL = 'guest-credential-secret';
 const { memberCall, call } = vi.hoisted(() => ({
   memberCall: vi.fn(),
   call: { props: undefined as undefined | Record<string, unknown> },
+}));
+const { fake } = await vi.hoisted(async () => {
+  const { createFakeSocket } = await import('@/testing/fake-socket');
+  return { fake: createFakeSocket() };
+});
+vi.mock('socket.io-client', () => ({
+  io: (_url: string, options: Record<string, unknown>) => {
+    fake.options = options;
+    return fake;
+  },
 }));
 
 // A guest must never reach the signed-in session. Any call to it fails the test.
@@ -76,6 +86,7 @@ describe('GuestJoin', () => {
   beforeEach(() => {
     media = installFakeMedia();
     memberCall.mockReset();
+    fake.reset();
     call.props = undefined;
     fetchMock = vi.fn(() => respond(200, joinResponse));
     vi.stubGlobal('fetch', fetchMock);
@@ -194,6 +205,92 @@ describe('GuestJoin', () => {
     });
   });
 
+  describe('the waiting room', () => {
+    const waiting = {
+      status: 'waiting',
+      meetingId: 'm1',
+      guestToken: CREDENTIAL,
+      guestTokenExpiresAt: '2026-12-17T14:00:00.000Z',
+      participantId: 'p1',
+    };
+
+    /** The host has a waiting room: the first answer is a 202, later ones are decided by the test. */
+    async function toWaiting() {
+      fetchMock.mockImplementationOnce(() => respond(202, waiting));
+      const view = await toPreJoin();
+      await view.user.click(screen.getByRole('button', { name: /Camera/ })); // camera off
+      await view.user.click(screen.getByRole('button', { name: 'Join now' }));
+      await screen.findByRole('heading', { name: 'Waiting for the host' });
+      return view;
+    }
+
+    it('waits on a calm screen, never in the call, and releases the microphone', async () => {
+      await toWaiting();
+      const track = media.allTracks().find((t) => t.kind === 'audio')!;
+
+      expect(screen.getByRole('status')).toHaveTextContent(/The host will let you in soon/);
+      expect(screen.queryByText(/In the call as/)).not.toBeInTheDocument();
+      expect(track.stop).toHaveBeenCalled();
+    });
+
+    it('listens for the answer with the guest credential, and asks again after every connection', async () => {
+      await toWaiting();
+      const send = vi.fn();
+      (fake.options!.auth as (cb: (data: unknown) => void) => void)(send);
+      await waitFor(() => expect(send).toHaveBeenCalledWith({ token: CREDENTIAL }));
+
+      act(() => fake.receive('connect'));
+      expect(fake.last('waiting.enter')?.payload).toEqual({ meetingId: 'm1' });
+      act(() => fake.last('waiting.enter')?.ack?.({ ok: true, data: { status: 'waiting' } }));
+      act(() => fake.receive('disconnect', 'transport close'));
+      expect(screen.getByRole('status')).toHaveTextContent(/Reconnecting/);
+      act(() => fake.receive('connect'));
+      expect(fake.emitted.filter((e) => e.event === 'waiting.enter')).toHaveLength(2);
+    });
+
+    it('goes into the call with the choices made before waiting once the host admits them', async () => {
+      await toWaiting();
+      act(() => fake.receive('waiting.admitted', { meetingId: 'm1' }));
+
+      await screen.findByText('In the call as guest:p1');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(call.props).toMatchObject({
+        session: { token: 'room-token-secret', micEnabled: true, cameraEnabled: false },
+      });
+      expect(memberCall).not.toHaveBeenCalled();
+    });
+
+    it('explains a refusal, and offers no way to try again', async () => {
+      await toWaiting();
+      act(() => fake.receive('waiting.denied', { meetingId: 'm1' }));
+
+      expect(await screen.findByRole('heading', { name: 'The host did not let you in' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: /try again|join/i })).not.toBeInTheDocument();
+    });
+
+    it('lets the guest give up, and tells the host', async () => {
+      const { user } = await toWaiting();
+      await user.click(screen.getByRole('button', { name: 'Leave the waiting room' }));
+
+      expect(fake.last('waiting.leave')?.payload).toEqual({ meetingId: 'm1' });
+      expect(await screen.findByRole('heading', { name: 'You left the consultation' })).toBeVisible();
+    });
+
+    it('stops with a message when asking again fails, and can try again', async () => {
+      await toWaiting();
+      act(() => fake.receive('connect'));
+      fetchMock.mockImplementationOnce(() =>
+        respond(409, { statusCode: 409, message: 'The meeting opens at 2999-04-12T12:00:00.000Z' }),
+      );
+      act(() => fake.last('waiting.enter')?.ack?.({ ok: false }));
+
+      expect(await screen.findByRole('heading', { name: 'This consultation has not opened yet' })).toBeVisible();
+      fetchMock.mockImplementationOnce(() => respond(202, waiting));
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByRole('heading', { name: 'Waiting for the host' })).toBeVisible();
+    });
+  });
+
   describe('when the link does not work', () => {
     it('replaces the screen with a clear page for a link the API does not know', async () => {
       fetchMock.mockImplementation(() =>
@@ -239,20 +336,6 @@ describe('GuestJoin', () => {
       fetchMock.mockImplementation(() => respond(200, joinResponse));
       await user.click(screen.getByRole('button', { name: 'Join now' }));
       expect(await screen.findByText(/In the call as/)).toBeVisible();
-    });
-
-    it('treats a 202 (the host has not admitted the guest) as a refusal to wait out, never as a join', async () => {
-      fetchMock.mockImplementation(() =>
-        respond(202, { status: 'waiting', meetingId: 'm1', participantId: 'p1' }),
-      );
-      const { user } = await toPreJoin();
-      await user.click(screen.getByRole('button', { name: 'Join now' }));
-
-      expect(
-        await screen.findByText('The host has to let you in first. Try again in a moment.'),
-      ).toBeVisible();
-      expect(screen.queryByText(/In the call as/)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Join now' })).toBeEnabled();
     });
 
     it('says to wait after too many attempts, and offers another try', async () => {

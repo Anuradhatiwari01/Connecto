@@ -2,6 +2,7 @@ import {
   HttpException,
   Inject,
   Logger,
+  type OnModuleDestroy,
   type OnModuleInit,
   NotFoundException,
   ForbiddenException,
@@ -96,8 +97,15 @@ export const waiterRoomOf = (participantId: string): string => `waiting-waiter:$
  * the meeting's room. Message text is never logged.
  */
 @WebSocketGateway()
-export class ChatGateway implements OnModuleInit {
+export class ChatGateway implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ChatGateway.name);
+
+  /**
+   * How long a waiter's connection may stay gone before they leave the list. A dropped network
+   * that comes back within this time keeps the place in line. Public so tests can shorten it.
+   */
+  waitingGraceMs = 15_000;
+  private readonly graceTimers = new Set<ReturnType<typeof setTimeout>>();
 
   @WebSocketServer()
   private server!: Server;
@@ -126,10 +134,19 @@ export class ChatGateway implements OnModuleInit {
     });
   }
 
+  onModuleDestroy(): void {
+    for (const timer of this.graceTimers) clearTimeout(timer);
+    this.graceTimers.clear();
+  }
+
   handleDisconnect(socket: ChatSocket): void {
     clearTimeout(socket.data.expiryTimer);
     for (const participantId of socket.data.waitingAs ?? []) {
-      void this.stopWaitingIfAlone(participantId);
+      const timer = setTimeout(() => {
+        this.graceTimers.delete(timer);
+        void this.stopWaitingIfAlone(participantId);
+      }, this.waitingGraceMs);
+      this.graceTimers.add(timer);
     }
   }
 

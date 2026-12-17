@@ -35,6 +35,15 @@ describe('describeJoinProblem', () => {
     expect(describeJoinProblem(new ApiError(410, 'This meeting has ended')).canRetry).toBe(false);
   });
 
+  it('says plainly when the host refused someone, and does not offer another try', () => {
+    const denied = describeJoinProblem(
+      new ApiError(403, 'The host did not admit you to this meeting'),
+    );
+
+    expect(denied).toMatchObject({ kind: 'denied', canRetry: false });
+    expect(denied.title).toBe('The host did not let you in');
+  });
+
   it('treats a 403 as waiting for the host, or a passcode this page cannot take', () => {
     const waiting = describeJoinProblem(new ApiError(403, 'Waiting for the host to admit you'));
     expect(waiting.kind).toBe('not-admitted');

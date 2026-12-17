@@ -2,6 +2,7 @@
 
 import type { Participant } from 'livekit-client';
 import { Mic, MicOff } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { useMicMuted } from './use-mic-muted';
 
@@ -23,10 +24,17 @@ function Row({ participant }: { participant: Participant }) {
   );
 }
 
-/** Everyone in the call, with their microphone state. */
-export function ParticipantsPanel({ participants }: { participants: readonly Participant[] }) {
+/** Everyone in the call, with their microphone state. A host also sees who is waiting to join. */
+export function ParticipantsPanel({
+  participants,
+  waiting,
+}: {
+  participants: readonly Participant[];
+  waiting?: ReactNode;
+}) {
   return (
     <div>
+      {waiting}
       <h3 className="text-lg font-semibold text-purple-800">
         Participants <span className="font-normal text-ink">({participants.length})</span>
       </h3>

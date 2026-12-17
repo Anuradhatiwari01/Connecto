@@ -1,10 +1,14 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
 import type { Principal } from '../auth';
 import { LivekitTokenService } from '../livekit';
-import type { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
+import type {
+  JoinMeetingDto,
+  JoinMeetingResponseDto,
+  MemberWaitingDto,
+} from './dto/join-meeting.dto';
 import { normalizeJoinCode } from './join-code';
 import { JoinPolicy } from './join-policy';
 import { viewerOf } from './viewer';
@@ -28,7 +32,7 @@ export class MeetingJoinService {
     principal: Principal,
     rawCode: string,
     input: JoinMeetingDto,
-  ): Promise<JoinMeetingResponseDto> {
+  ): Promise<JoinMeetingResponseDto | MemberWaitingDto> {
     const user = viewerOf(principal);
 
     // 1. Who may know this meeting exists: the host and invitees of the caller's organization.
@@ -55,8 +59,8 @@ export class MeetingJoinService {
         name: user.name,
         guest: false,
       });
-      if (admission === 'waiting') {
-        throw new ForbiddenException('Waiting for the host to admit you');
+      if (admission === 'waiting' && entry) {
+        return { status: 'waiting', meetingId: meeting.id, participantId: entry.id };
       }
     }
 
@@ -72,6 +76,7 @@ export class MeetingJoinService {
       role,
     });
     return {
+      status: 'admitted',
       token: room.token,
       url: room.url,
       roomName: room.roomName,

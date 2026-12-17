@@ -58,6 +58,26 @@ export function TimeField({ register, errors, min }: FieldProps & { min: string 
   );
 }
 
+/** Whether the host lets people in one by one. */
+export function WaitingRoomField({ register }: Pick<FieldProps, 'register'>) {
+  return (
+    <div className="space-y-1">
+      <label className="flex min-h-11 items-center gap-3 font-semibold text-purple-800">
+        <input
+          type="checkbox"
+          aria-describedby="meeting-waiting-room-hint"
+          className="size-5 accent-purple-600"
+          {...register('waitingRoom')}
+        />
+        Use a waiting room
+      </label>
+      <p id="meeting-waiting-room-hint" className="text-sm text-ink">
+        People wait until you let them in. You admit or deny each one from the call.
+      </p>
+    </div>
+  );
+}
+
 export function InviteesField({
   register,
   errors,

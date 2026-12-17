@@ -74,6 +74,24 @@ describe('MeetingActions', () => {
       );
     });
 
+    it('shows the waiting room switch as the meeting has it, and sends a change to it alone', async () => {
+      patch.mockResolvedValue(makeMeeting({ title: 'Check-in', waitingRoomEnabled: true }));
+      const user = userEvent.setup();
+      renderApp(<MeetingActions meeting={makeMeeting({ title: 'Check-in', participants: guests })} />);
+      await user.click(screen.getByRole('button', { name: 'Edit Check-in' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit consultation' });
+
+      const toggle = within(dialog).getByRole('checkbox', { name: /Use a waiting room/ });
+      expect(toggle).not.toBeChecked();
+      await user.click(toggle);
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+      expect(patch).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/meetings\//),
+        { waitingRoomEnabled: true },
+      );
+    });
+
     it('sends only what changed, puts the answer in the detail cache, then closes', async () => {
       const meeting = makeMeeting({ title: 'Check-in', participants: guests });
       const saved = { ...meeting, title: 'Renamed' };

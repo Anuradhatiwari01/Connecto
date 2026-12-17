@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +10,17 @@ import { JoinScreen } from './JoinScreen';
 const { get, post, push } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }));
 vi.mock('@/features/auth/api', () => ({ api: { get, post } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const { fake } = await vi.hoisted(async () => {
+  const { createFakeSocket } = await import('@/testing/fake-socket');
+  return { fake: createFakeSocket() };
+});
+vi.mock('@/features/auth/token', () => ({ getAccessToken: vi.fn() }));
+vi.mock('socket.io-client', () => ({
+  io: (_url: string, options: Record<string, unknown>) => {
+    fake.options = options;
+    return fake;
+  },
+}));
 
 const CODE = 'k3mq-x7dp-2wzn-hb4a';
 
@@ -21,6 +32,7 @@ describe('JoinScreen', () => {
     get.mockReset().mockResolvedValue(makeMeeting({ id: 'm1' }));
     post.mockReset();
     push.mockReset();
+    fake.reset();
   });
   afterEach(() => media.uninstall());
 
@@ -90,6 +102,54 @@ describe('JoinScreen', () => {
     expect(await screen.findByRole('heading', { name: title })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent(body);
     expect(screen.getByRole('link', { name: 'Back to home' })).toBeVisible();
+  });
+
+  describe('the waiting room', () => {
+    const waiting = { status: 'waiting', meetingId: 'm1', participantId: 'p1' };
+
+    it('shows a waiting screen, not an error, and no room token is asked for', async () => {
+      post.mockResolvedValue(waiting);
+      renderApp(<JoinScreen code={CODE} />);
+
+      expect(await screen.findByRole('heading', { name: 'Waiting for the host' })).toBeVisible();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Ready to join?' })).not.toBeInTheDocument();
+      act(() => fake.receive('connect'));
+      expect(fake.last('waiting.enter')?.payload).toEqual({ meetingId: 'm1' });
+    });
+
+    it('moves on to the pre-join screen the moment the host admits', async () => {
+      post.mockResolvedValue(waiting);
+      renderApp(<JoinScreen code={CODE} />);
+      await screen.findByRole('heading', { name: 'Waiting for the host' });
+
+      act(() => fake.receive('waiting.admitted', { meetingId: 'm1' }));
+
+      expect(await screen.findByRole('heading', { name: 'Ready to join?' })).toBeVisible();
+    });
+
+    it('explains a refusal, with no way to try again', async () => {
+      post.mockResolvedValue(waiting);
+      renderApp(<JoinScreen code={CODE} />);
+      await screen.findByRole('heading', { name: 'Waiting for the host' });
+
+      act(() => fake.receive('waiting.denied', { meetingId: 'm1' }));
+
+      expect(await screen.findByRole('heading', { name: 'The host did not let you in' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to home' })).toBeVisible();
+    });
+
+    it('goes home when the person leaves the waiting room', async () => {
+      post.mockResolvedValue(waiting);
+      const user = userEvent.setup();
+      renderApp(<JoinScreen code={CODE} />);
+
+      await user.click(await screen.findByRole('button', { name: 'Leave the waiting room' }));
+
+      expect(fake.last('waiting.leave')?.payload).toEqual({ meetingId: 'm1' });
+      expect(push).toHaveBeenCalledWith('/');
+    });
   });
 
   it('offers Try again only when trying again can help, and recovers', async () => {

@@ -36,6 +36,7 @@ export function createMeetingSchema(now: () => number = Date.now, keepTime?: str
       /** The value of a datetime-local input, in the person's own time zone. */
       scheduledAt: z.string(),
       invitees: z.string(),
+      waitingRoom: z.boolean(),
     })
     .superRefine((value, ctx) => {
       if (value.when === 'later' && value.scheduledAt !== keepTime) {
@@ -89,6 +90,7 @@ export function toCreateBody(values: CreateMeetingValues): CreateMeetingBody {
     title: values.title.trim(),
     ...(values.when === 'later' ? { scheduledAt: new Date(values.scheduledAt).toISOString() } : {}),
     ...(invitees.length > 0 ? { invitees } : {}),
+    ...(values.waitingRoom ? { waitingRoomEnabled: true } : {}),
   };
 }
 
@@ -104,6 +106,7 @@ export function toEditValues(meeting: Meeting): CreateMeetingValues {
       .filter((p) => p.role !== 'host')
       .map((p) => p.email)
       .join(', '),
+    waitingRoom: meeting.waitingRoomEnabled,
   };
 }
 
@@ -126,5 +129,6 @@ export function toUpdateBody(
   if (invitees.length !== before.size || invitees.some((address) => !before.has(address))) {
     body.invitees = invitees;
   }
+  if (values.waitingRoom !== initial.waitingRoom) body.waitingRoomEnabled = values.waitingRoom;
   return body;
 }

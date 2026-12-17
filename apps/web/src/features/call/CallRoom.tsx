@@ -15,6 +15,7 @@ import { useRef, useState } from 'react';
 
 import { primaryButton } from '@/components/ui/button-styles';
 import { ChatPanel } from '@/features/chat';
+import { useWaitingList, waitingAnnouncement, WaitingList } from '@/features/waiting';
 import { ControlBar, type SidePanel } from './ControlBar';
 import { describeToggleError, SCREEN_SHARE_UNSUPPORTED } from './device-problem';
 import { localFirst } from './grid-layout';
@@ -100,6 +101,7 @@ export function CallRoom({
   const [leaving, setLeaving] = useState(false);
   const leaveRef = useRef<HTMLButtonElement>(null);
   const end = useEndMeeting(meetingId);
+  const waiting = useWaitingList(meetingId, canEndForAll);
 
   function endForEveryone() {
     onEndingChange(true);
@@ -117,6 +119,9 @@ export function CallRoom({
 
       <p aria-live="polite" className="sr-only">
         {sharingAnnouncement(shares)}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {waitingAnnouncement(waiting.entries)}
       </p>
 
       {(connecting || reconnecting) && (
@@ -147,7 +152,17 @@ export function CallRoom({
         )}
         {panel === 'participants' && (
           <aside aria-label="Participants" className="glass-strong rounded-card p-4">
-            <ParticipantsPanel participants={participants} />
+            <ParticipantsPanel
+              participants={participants}
+              waiting={
+                <WaitingList
+                  entries={waiting.entries}
+                  pending={waiting.decide.isPending}
+                  failed={waiting.decide.isError}
+                  onDecide={(participantId, verb) => waiting.decide.mutate({ participantId, verb })}
+                />
+              }
+            />
           </aside>
         )}
         {panel === 'chat' && (
@@ -184,6 +199,7 @@ export function CallRoom({
           cameraOn={camera.enabled}
           sharing={share.enabled}
           panel={panel}
+          waitingCount={waiting.entries.length}
           onToggleMic={() => {
             onProblem(null);
             void mic.toggle();

@@ -19,6 +19,7 @@ const base: CreateMeetingValues = {
   when: 'now',
   scheduledAt: '',
   invitees: '',
+  waitingRoom: false,
 };
 
 function errors(values: Partial<CreateMeetingValues>) {
@@ -124,8 +125,9 @@ describe('keeping an existing time', () => {
   });
 });
 
-const meeting: Pick<Meeting, 'title' | 'scheduledAt' | 'participants'> = {
+const meeting: Pick<Meeting, 'title' | 'scheduledAt' | 'participants' | 'waitingRoomEnabled'> = {
   title: 'Follow-up',
+  waitingRoomEnabled: true,
   scheduledAt: '2027-03-01T09:30:00.000Z',
   participants: [
     { id: 'p0', email: 'host@x.com', role: 'host', name: 'Host', joinedAt: null, leftAt: null },
@@ -142,6 +144,7 @@ describe('toEditValues', () => {
       title: 'Follow-up',
       when: 'later',
       invitees: 'a@x.com, b@x.com',
+      waitingRoom: true,
     });
     expect(new Date(values.scheduledAt).toISOString().slice(0, 16)).toBe('2027-03-01T09:30');
   });
@@ -151,6 +154,25 @@ describe('toEditValues', () => {
       when: 'now',
       scheduledAt: '',
     });
+  });
+});
+
+describe('the waiting room switch', () => {
+  it('is sent on create only when it is on', () => {
+    expect(toCreateBody({ ...base, waitingRoom: true })).toEqual({
+      title: 'Follow-up',
+      waitingRoomEnabled: true,
+    });
+    expect(toCreateBody(base)).not.toHaveProperty('waitingRoomEnabled');
+  });
+
+  it('is sent on edit when it changed, either way', () => {
+    const on = toEditValues(meeting as Meeting);
+    const off = toEditValues({ ...meeting, waitingRoomEnabled: false } as Meeting);
+
+    expect(toUpdateBody({ ...on, waitingRoom: false }, on)).toEqual({ waitingRoomEnabled: false });
+    expect(toUpdateBody({ ...off, waitingRoom: true }, off)).toEqual({ waitingRoomEnabled: true });
+    expect(toUpdateBody(on, on)).toEqual({});
   });
 });
 

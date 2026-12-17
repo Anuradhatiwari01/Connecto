@@ -12,9 +12,19 @@ import { PreJoinPanel } from './PreJoinPanel';
 
 /**
  * The pre-join step for a signed-in member. Joining asks the API for a fresh room token, hands it
- * and the choices made here to the call screen, and goes there.
+ * and the choices made here to the call screen, and goes there. If the host has not let them in
+ * yet, there is no token: it says so and the waiting screen takes over.
  */
-export function PreJoinScreen({ code, meetingId }: { code: string; meetingId: string }) {
+export function PreJoinScreen({
+  code,
+  meetingId,
+  onWaiting,
+}: {
+  code: string;
+  meetingId: string;
+  /** The host has a waiting room and has not let this person in (or no longer has them listed). */
+  onWaiting: () => void;
+}) {
   const router = useRouter();
   const user = useCurrentUser();
   const join = useJoinMeeting(code);
@@ -35,6 +45,7 @@ export function PreJoinScreen({ code, meetingId }: { code: string; meetingId: st
       onJoin={(choices, release) =>
         join.mutate(undefined, {
           onSuccess: (response) => {
+            if (response.status === 'waiting') return onWaiting();
             startCall({
               meetingId: response.meetingId,
               code,

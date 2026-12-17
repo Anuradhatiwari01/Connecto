@@ -38,5 +38,5 @@ export function describeGuestJoinProblem(error: unknown): JoinProblem {
 
 /** A link that cannot work however often it is tried, so the screen is replaced, not annotated. */
 export function isDeadEnd(problem: JoinProblem): boolean {
-  return problem.kind === 'not-found' || problem.kind === 'cancelled' || problem.kind === 'ended';
+  return ['not-found', 'cancelled', 'ended', 'denied'].includes(problem.kind);
 }
