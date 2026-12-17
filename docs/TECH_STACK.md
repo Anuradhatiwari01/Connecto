@@ -455,6 +455,7 @@ Environment variables (validated at startup):
 | `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Identity provider verification |
 | `AUTH_WEB_CLIENT_ID`, `WEB_SESSION_SECRET` | Web app only: the public Keycloak client (default `connecto-web`) and the key that encrypts the session cookie |
 | `API_URL` | Web app only: where `/api/*` is forwarded. Read at build time |
+| `NEXT_PUBLIC_REALTIME_URL` | Web app only: where the browser opens the chat Socket.IO connection (`/ws`), straight to the API. Read at build time |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | Object storage |
 | `CDN_BASE_URL` | Signed asset delivery |
 | `SMTP_*` or provider key | Email |

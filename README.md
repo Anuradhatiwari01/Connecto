@@ -187,6 +187,7 @@ All configuration comes from environment variables. The API validates them at st
 | `AUTH_WEB_CLIENT_ID` | Keycloak client the web app signs in with. Default `connecto-web` |
 | `WEB_SESSION_SECRET` | Encrypts the web session cookie. Random, at least 32 characters, for example `openssl rand -base64 32`. Changing it signs everyone out |
 | `API_URL` | Where the web app forwards `/api` calls. Default `http://localhost:4000`. Read when the web app is built |
+| `NEXT_PUBLIC_REALTIME_URL` | Where the browser connects for live chat (Socket.IO, path `/ws`). Default `http://localhost:4000`. Must be reachable from the browser. Read when the web app is built |
 | `APP_BASE_URL` | Public web URL used in invite links, sign-in redirects and cookie flags (cookies are Secure when it is https) |
 
 **Security:** never commit real values, and never paste secrets into issues, pull requests or logs. Use your cloud secret manager and GitHub Actions secrets for staging and production.

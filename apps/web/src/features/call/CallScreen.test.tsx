@@ -52,6 +52,11 @@ const { lk, post, push, replace, router } = vi.hoisted(() => {
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/features/auth/api', () => ({ api: { get: vi.fn(), post } }));
+// The chat has its own tests. Here only the panel's place in the call matters, and the real one
+// would open a socket and call the API.
+vi.mock('@/features/chat', () => ({
+  ChatPanel: ({ meetingId }: { meetingId: string }) => <p>Chat for {meetingId}</p>,
+}));
 vi.mock('@livekit/components-react', () => ({
   LiveKitRoom: (props: RoomProps & { children: React.ReactNode }) => {
     lk.roomProps = props;
@@ -404,6 +409,7 @@ describe('CallScreen', () => {
 
       await user.click(screen.getByRole('button', { name: 'Chat' }));
       expect(screen.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+      expect(screen.getByText(/^Chat for /)).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Participants' }));
       expect(screen.queryByRole('complementary', { name: 'Chat' })).not.toBeInTheDocument();
