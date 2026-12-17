@@ -27,6 +27,7 @@ import {
 } from './events/meeting.events';
 import {
   DEFAULT_PAGE_SIZE,
+  MAX_RANGE_DAYS,
   type ListMeetingsQuery,
   type MeetingWhen,
 } from './dto/list-meetings.query';
@@ -116,8 +117,9 @@ export class MeetingsService {
     const user = viewerOf(principal);
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
+    const range = this.parseRange(query.from, query.to);
 
-    const rows = await this.findPage(user, query.when, limit + 1, cursor);
+    const rows = await this.findPage(user, query.when, range, limit + 1, cursor);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
 
@@ -339,6 +341,7 @@ export class MeetingsService {
   private findPage(
     user: Viewer,
     when: MeetingWhen | undefined,
+    range: { from?: Date; to?: Date },
     take: number,
     cursor: { startTime: Date; id: string } | undefined,
   ): Promise<{ id: string; start_time: Date }[]> {
@@ -352,7 +355,9 @@ export class MeetingsService {
         : when === 'past'
           ? Prisma.sql`AND NOT ${isUpcoming}`
           : Prisma.empty;
-    const ascending = when === 'upcoming';
+    const rangeFilter = Prisma.sql`${range.from ? Prisma.sql`AND ${startTime} >= ${range.from}` : Prisma.empty} ${range.to ? Prisma.sql`AND ${startTime} < ${range.to}` : Prisma.empty}`;
+    // A calendar range reads in time order, like upcoming. Without a range, past stays latest first.
+    const ascending = when === 'upcoming' || range.from !== undefined || range.to !== undefined;
     const cursorFilter = cursor
       ? ascending
         ? Prisma.sql`AND (${startTime}, m.id) > (${cursor.startTime}, ${cursor.id}::uuid)`
@@ -374,6 +379,7 @@ export class MeetingsService {
           )
         )
         ${whenFilter}
+        ${rangeFilter}
         ${cursorFilter}
       ORDER BY ${startTime} ${direction}, m.id ${direction}
       LIMIT ${take}`);
@@ -436,6 +442,20 @@ export class MeetingsService {
     } catch (error) {
       this.logger.error(`A listener for ${name} failed: ${(error as Error).name}`);
     }
+  }
+
+  private parseRange(from: string | undefined, to: string | undefined): { from?: Date; to?: Date } {
+    const start = from === undefined ? undefined : new Date(from);
+    const end = to === undefined ? undefined : new Date(to);
+    if (start && end) {
+      if (end <= start) {
+        throw new BadRequestException('to must be after from');
+      }
+      if (end.getTime() - start.getTime() > MAX_RANGE_DAYS * 24 * 60 * 60 * 1000) {
+        throw new BadRequestException(`from and to can be at most ${MAX_RANGE_DAYS} days apart`);
+      }
+    }
+    return { from: start, to: end };
   }
 
   private parseSchedule(value: string | undefined): Date | null {
