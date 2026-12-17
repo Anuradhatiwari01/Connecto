@@ -11,6 +11,12 @@ export class ReadinessChecksDto {
 
   @ApiProperty({ enum: ['up', 'down'] })
   redis!: 'up' | 'down';
+
+  @ApiProperty({
+    enum: ['up', 'down'],
+    description: 'Background job queue. Reported, but does not change the overall status.',
+  })
+  jobs!: 'up' | 'down';
 }
 
 export class ReadinessDto {

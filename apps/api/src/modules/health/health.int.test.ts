@@ -24,7 +24,10 @@ describe('health endpoints (integration)', () => {
 
     it('GET /health/ready returns 200 when PostgreSQL and Redis answer', async () => {
       const response = await request(app.getHttpServer()).get('/health/ready').expect(200);
-      expect(response.body).toEqual({ status: 'ok', checks: { database: 'up', redis: 'up' } });
+      expect(response.body).toEqual({
+        status: 'ok',
+        checks: { database: 'up', redis: 'up', jobs: 'up' },
+      });
     });
 
     it('publishes the OpenAPI spec with the health routes', async () => {
@@ -64,7 +67,7 @@ describe('health endpoints (integration)', () => {
       const response = await request(app.getHttpServer()).get('/health/ready').expect(503);
       expect(response.body).toEqual({
         status: 'unavailable',
-        checks: { database: 'up', redis: 'down' },
+        checks: { database: 'up', redis: 'down', jobs: 'up' },
       });
     });
 

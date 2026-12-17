@@ -274,6 +274,7 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Why:** One tool covers several needs, and BullMQ is simple to operate for background work.
 - **Rejected:** Kafka or RabbitMQ as the first queue (more infrastructure than the MVP needs).
 - **Revisit when:** We need durable, replayable event streams across many services. Then introduce NATS or Kafka for domain events.
+- **In the code:** the `jobs` module (`apps/api/src/modules/jobs`) owns the queues. A feature defines its queue with `defineQueue<Data>(name)`, adds work with `JobsService.enqueue` (or `enqueueSafely` where the work is optional), and registers one processor with `JobsService.process`. A `jobId` makes an enqueue idempotent for 24 hours after the job finishes. Failed jobs are retried with exponential backoff (5 tries, 5 s first delay by default) and then kept 7 days in the failed set. Delayed and repeating jobs use `delayMs` and `schedule`. Queue connections are separate from the cache connection, because BullMQ workers need commands to wait for Redis. Logs carry the queue, job id and attempt, never job data. `/health/ready` reports the queue as `jobs` but a queue outage does not make the API unready.
 
 ### ADR-007: Next.js for the web client
 
