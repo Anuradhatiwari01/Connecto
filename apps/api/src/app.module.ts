@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerModule } from '@nestjs/throttler';
 
 import { HttpThrottlerGuard } from './common/throttling/http-throttler.guard';
@@ -22,6 +23,8 @@ import { PrismaModule } from './prisma';
     // Default ceiling per client IP. Sensitive routes (join, sign-in) tighten it with @Throttle().
     // Counters live in memory, so with several API replicas each enforces its own limit.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // In-process domain events between modules (see modules/meetings/events).
+    EventEmitterModule.forRoot(),
     PrismaModule,
     AuthModule,
     HealthModule,

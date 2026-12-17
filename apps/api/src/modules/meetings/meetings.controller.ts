@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -30,6 +31,7 @@ import { CreateMeetingDto } from './dto/create-meeting.dto';
 import { ListMeetingsQuery } from './dto/list-meetings.query';
 import { JoinMeetingDto, JoinMeetingResponseDto } from './dto/join-meeting.dto';
 import { MeetingDto, MeetingListDto } from './dto/meeting.dto';
+import { UpdateMeetingDto } from './dto/update-meeting.dto';
 import { MeetingJoinService } from './meeting-join.service';
 import { MeetingsService } from './meetings.service';
 
@@ -78,6 +80,50 @@ export class MeetingsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MeetingDto> {
     return this.meetings.get(principal, id);
+  }
+
+  @Patch(':id')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Change the title, time or invitees of a meeting that has not started',
+    description:
+      'Only the host or an organization admin. `invitees` is the full list after the change. Changing the time or the invitees announces meeting.rescheduled or meeting.invitees_changed to other modules. Repeating a request changes nothing.',
+  })
+  @ApiOkResponse({ type: MeetingDto })
+  @ApiBadRequestResponse({
+    description: 'Nothing to change, or an invalid title, time or invitee.',
+  })
+  @ApiForbiddenResponse({ description: 'You are invited to this meeting but do not host it.' })
+  @ApiNotFoundResponse({ description: 'No such meeting, or you are not the host or an invitee.' })
+  @ApiConflictResponse({
+    description:
+      'The meeting is live, ended or cancelled, or an invitee you are removing is in the room.',
+  })
+  update(
+    @CurrentPrincipal() principal: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateMeetingDto,
+  ): Promise<MeetingDto> {
+    return this.meetings.update(principal, id, body);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Cancel a meeting that has not started',
+    description:
+      'Only the host or an organization admin. Safe to repeat. Announces meeting.cancelled to other modules. A live or ended meeting cannot be cancelled.',
+  })
+  @ApiOkResponse({ type: MeetingDto })
+  @ApiForbiddenResponse({ description: 'You are invited to this meeting but do not host it.' })
+  @ApiNotFoundResponse({ description: 'No such meeting, or you are not the host or an invitee.' })
+  @ApiConflictResponse({ description: 'The meeting is live or has ended.' })
+  cancel(
+    @CurrentPrincipal() principal: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MeetingDto> {
+    return this.meetings.cancel(principal, id);
   }
 
   @Post(':id/end')

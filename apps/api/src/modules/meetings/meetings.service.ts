@@ -1,11 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
 import type { AppEnv } from '../../config';
@@ -15,6 +18,13 @@ import { LivekitRoomService, RoomControlUnavailableError } from '../livekit';
 import { UsersService } from '../users';
 import { decodeCursor, encodeCursor } from './cursor';
 import type { CreateMeetingDto } from './dto/create-meeting.dto';
+import type { UpdateMeetingDto } from './dto/update-meeting.dto';
+import {
+  MEETING_EVENTS,
+  type MeetingCancelledEvent,
+  type MeetingInviteesChangedEvent,
+  type MeetingRescheduledEvent,
+} from './events/meeting.events';
 import {
   DEFAULT_PAGE_SIZE,
   type ListMeetingsQuery,
@@ -44,12 +54,14 @@ type MeetingWithParticipants = Meeting & { participants: MeetingParticipant[] };
  */
 @Injectable()
 export class MeetingsService {
+  private readonly logger = new Logger(MeetingsService.name);
   private readonly baseUrl: string;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly rooms: LivekitRoomService,
     private readonly users: UsersService,
+    private readonly events: EventEmitter2,
     config: ConfigService<AppEnv, true>,
   ) {
     this.baseUrl = config.get('APP_BASE_URL', { infer: true }).replace(/\/+$/, '');
@@ -136,6 +148,140 @@ export class MeetingsService {
     });
     if (!meeting) {
       throw new NotFoundException('Meeting not found');
+    }
+    return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
+  }
+
+  /**
+   * Changes the title, time or invitees of a meeting that has not started. `invitees` is the full
+   * list after the change. Nothing is announced when nothing actually changed, so repeating a
+   * request is safe.
+   */
+  async update(principal: Principal, id: string, input: UpdateMeetingDto): Promise<MeetingDto> {
+    if (
+      input.title === undefined &&
+      input.scheduledAt === undefined &&
+      input.invitees === undefined
+    ) {
+      throw new BadRequestException('Send at least one of title, scheduledAt or invitees');
+    }
+    const user = viewerOf(principal);
+    const meeting = await this.findManageable(principal, user, id);
+    this.assertEditable(meeting);
+
+    const requestedAt = input.scheduledAt === undefined ? undefined : new Date(input.scheduledAt);
+    const timeChanged =
+      requestedAt !== undefined && requestedAt.getTime() !== meeting.scheduledAt?.getTime();
+    const scheduledAt = timeChanged ? this.parseSchedule(input.scheduledAt) : null;
+    const title = input.title !== undefined && input.title !== meeting.title ? input.title : null;
+
+    const hostEmail = meeting.participants.find((p) => p.role === 'host')?.inviteEmail;
+    const current = meeting.participants.filter((p) => p.role !== 'host' && p.inviteEmail);
+    const currentEmails = new Set(current.map((p) => p.inviteEmail as string));
+    const wanted =
+      input.invitees === undefined
+        ? undefined
+        : new Set(input.invitees.filter((email) => email !== hostEmail));
+    const added = wanted ? [...wanted].filter((email) => !currentEmails.has(email)) : [];
+    const removed = wanted ? [...currentEmails].filter((email) => !wanted.has(email)) : [];
+
+    if (!timeChanged && title === null && added.length === 0 && removed.length === 0) {
+      return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      // The status condition is the guard: a webhook may have started the meeting since we read it.
+      // Writing title (even unchanged) also takes the row lock and refreshes updated_at.
+      const claimed = await tx.meeting.updateMany({
+        where: { id: meeting.id, organizationId: meeting.organizationId, status: 'scheduled' },
+        data: { title: title ?? meeting.title, ...(scheduledAt ? { scheduledAt } : {}) },
+      });
+      if (claimed.count === 0) {
+        throw new ConflictException('The meeting can no longer be changed');
+      }
+      if (removed.length > 0) {
+        const leaving = await tx.meetingParticipant.findMany({
+          where: {
+            meetingId: meeting.id,
+            organizationId: meeting.organizationId,
+            role: { not: 'host' },
+            inviteEmail: { in: removed },
+          },
+        });
+        if (leaving.some(isInRoom)) {
+          throw new ConflictException('An invitee who is in the room cannot be removed');
+        }
+        await tx.meetingParticipant.deleteMany({
+          where: { id: { in: leaving.map((p) => p.id) }, organizationId: meeting.organizationId },
+        });
+      }
+      if (added.length > 0) {
+        // The unique (meeting, email) index makes a concurrent or repeated add harmless.
+        await tx.meetingParticipant.createMany({
+          data: added.map((email) => ({
+            organizationId: meeting.organizationId,
+            meetingId: meeting.id,
+            inviteEmail: email,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    });
+
+    const base = {
+      meetingId: meeting.id,
+      organizationId: meeting.organizationId,
+      hostId: meeting.hostId,
+      changedById: user.id,
+      occurredAt: new Date().toISOString(),
+    };
+    if (scheduledAt) {
+      this.publish<MeetingRescheduledEvent>(MEETING_EVENTS.rescheduled, {
+        ...base,
+        previousScheduledAt: meeting.scheduledAt?.toISOString() ?? null,
+        scheduledAt: scheduledAt.toISOString(),
+      });
+    }
+    if (added.length > 0 || removed.length > 0) {
+      this.publish<MeetingInviteesChangedEvent>(MEETING_EVENTS.inviteesChanged, {
+        ...base,
+        added,
+        removed,
+      });
+    }
+
+    const updated = await this.reload(meeting.id, meeting.organizationId);
+    return this.toDetail(updated, user, await this.namesOf(user.organizationId, [updated]));
+  }
+
+  /**
+   * Cancels a meeting that has not started. Cancelling a cancelled meeting is a no-op. A meeting
+   * that is live or over cannot be cancelled: end it instead.
+   */
+  async cancel(principal: Principal, id: string): Promise<MeetingDto> {
+    const user = viewerOf(principal);
+    const meeting = await this.findManageable(principal, user, id);
+    if (meeting.status !== 'cancelled') {
+      this.assertEditable(meeting);
+      const claimed = await this.prisma.meeting.updateMany({
+        where: { id: meeting.id, organizationId: meeting.organizationId, status: 'scheduled' },
+        data: { status: 'cancelled' },
+      });
+      const after = await this.reload(meeting.id, meeting.organizationId);
+      if (claimed.count === 0) {
+        // Lost a race: a repeat of this request is fine, a meeting that went live is not.
+        this.assertEditable(after, 'cancelled');
+      } else {
+        this.publish<MeetingCancelledEvent>(MEETING_EVENTS.cancelled, {
+          meetingId: meeting.id,
+          organizationId: meeting.organizationId,
+          hostId: meeting.hostId,
+          changedById: user.id,
+          occurredAt: new Date().toISOString(),
+          scheduledAt: meeting.scheduledAt?.toISOString() ?? null,
+        });
+      }
+      return this.toDetail(after, user, await this.namesOf(user.organizationId, [after]));
     }
     return this.toDetail(meeting, user, await this.namesOf(user.organizationId, [meeting]));
   }
@@ -233,6 +379,65 @@ export class MeetingsService {
       LIMIT ${take}`);
   }
 
+  /**
+   * The meeting, if the caller may change it: its host or an organization admin. Someone who
+   * cannot see the meeting gets the same 404 as for one that does not exist; an invitee who can
+   * see it gets a 403.
+   */
+  private async findManageable(
+    principal: Principal,
+    user: Viewer,
+    id: string,
+  ): Promise<MeetingWithParticipants> {
+    const meeting = await this.prisma.meeting.findFirst({
+      where: { id, organizationId: user.organizationId },
+      include: { participants: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!meeting) {
+      throw new NotFoundException('Meeting not found');
+    }
+    if (meeting.hostId === user.id || principal.role === 'org_admin') {
+      return meeting;
+    }
+    const invited = meeting.participants.some(
+      (p) => p.userId === user.id || p.inviteEmail === user.email,
+    );
+    if (!invited) {
+      throw new NotFoundException('Meeting not found');
+    }
+    throw new ForbiddenException('Only the host can change this meeting');
+  }
+
+  /** Only a meeting that has not started can change. `allow` names a state that is fine as is. */
+  private assertEditable(meeting: Meeting, allow?: Meeting['status']): void {
+    if (meeting.status === 'scheduled' || meeting.status === allow) {
+      return;
+    }
+    throw new ConflictException(
+      meeting.status === 'cancelled'
+        ? 'The meeting was cancelled'
+        : meeting.status === 'live'
+          ? 'The meeting is in progress'
+          : 'The meeting has ended',
+    );
+  }
+
+  private reload(id: string, organizationId: string): Promise<MeetingWithParticipants> {
+    return this.prisma.meeting.findFirstOrThrow({
+      where: { id, organizationId },
+      include: { participants: { orderBy: { createdAt: 'asc' } } },
+    });
+  }
+
+  /** The change is already saved, so a failing listener is logged and never fails the request. */
+  private publish<T extends object>(name: string, payload: T): void {
+    try {
+      this.events.emit(name, payload);
+    } catch (error) {
+      this.logger.error(`A listener for ${name} failed: ${(error as Error).name}`);
+    }
+  }
+
   private parseSchedule(value: string | undefined): Date | null {
     if (value === undefined) {
       return null;
@@ -325,10 +530,16 @@ function leftAtOf(p: MeetingParticipant, meeting: Meeting): Date | null {
   if (!p.joinedAt) {
     return null;
   }
-  const lastJoin = p.lastJoinedAt ?? p.joinedAt;
-  const inRoom = !p.leftAt || lastJoin > p.leftAt;
-  if (!inRoom) {
+  if (!isInRoom(p)) {
     return p.leftAt;
   }
   return meeting.status === 'ended' ? meeting.endedAt : null;
+}
+
+function isInRoom(p: MeetingParticipant): boolean {
+  if (!p.joinedAt) {
+    return false;
+  }
+  const lastJoin = p.lastJoinedAt ?? p.joinedAt;
+  return !p.leftAt || lastJoin > p.leftAt;
 }
