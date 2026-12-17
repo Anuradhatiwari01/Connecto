@@ -3,18 +3,16 @@
 import { ArrowDown, Loader2, Send } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-import { Avatar } from '@/components/ui/avatar';
 import { useCurrentUser } from '@/features/auth/current-user';
-import { cn } from '@/lib/utils';
 import {
   checkDraft,
   COUNTER_FROM,
   describeSendError,
-  formatMessageTime,
   groupMessages,
   MAX_MESSAGE_LENGTH,
   TOO_LONG_MESSAGE,
 } from './messages';
+import { MessageBubble } from './MessageBubble';
 import type { ChatMessage } from './types';
 import { useChat } from './use-chat';
 import type { LiveStatus } from './use-chat-socket';
@@ -27,50 +25,6 @@ const LIVE_NOTICES: Record<Exclude<LiveStatus, 'live'>, string> = {
   reconnecting: 'Reconnecting... New messages may be delayed.',
   unavailable: 'Live chat is not available. Reload to see new messages.',
 };
-
-function Bubble({
-  message,
-  own,
-  first,
-  last,
-  timeZone,
-}: {
-  message: ChatMessage;
-  own: boolean;
-  first: boolean;
-  last: boolean;
-  timeZone?: string;
-}) {
-  const name = own ? 'You' : message.sender.name;
-  return (
-    <li
-      className={cn(
-        'flex items-end gap-2 motion-safe:animate-[chat-in_180ms_ease-out]',
-        own && 'flex-row-reverse',
-        first ? 'mt-3' : 'mt-1',
-      )}
-    >
-      <div className="w-8 shrink-0">{last && <Avatar name={message.sender.name} size="sm" />}</div>
-      <div className={cn('flex min-w-0 max-w-[85%] flex-col', own ? 'items-end' : 'items-start')}>
-        {/* Every message names its sender for screen readers; only the first of a run shows it. */}
-        <p className={cn('text-[13px] leading-[18px] font-medium text-ink', !first && 'sr-only')}>
-          {name}
-        </p>
-        <p
-          className={cn(
-            'rounded-2xl px-4 py-2.5 text-base leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]',
-            own ? 'bg-[image:var(--grad-primary)] text-white' : 'bg-bubble-in text-ink',
-          )}
-        >
-          {message.text}
-        </p>
-        <time dateTime={message.createdAt} className="mt-0.5 text-[13px] leading-[18px] text-ink">
-          {formatMessageTime(message.createdAt, timeZone)}
-        </time>
-      </div>
-    </li>
-  );
-}
 
 function MessageLog({
   messages,
@@ -135,7 +89,7 @@ function MessageLog({
         ) : (
           <ol>
             {groupMessages(messages).map(({ message, first, last: end }) => (
-              <Bubble
+              <MessageBubble
                 key={message.id}
                 message={message}
                 own={message.sender.id === ownId}

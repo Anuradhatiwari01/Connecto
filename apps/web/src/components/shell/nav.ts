@@ -36,7 +36,14 @@ export function isActive(href: string, pathname: string): boolean {
   return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** Pages that are not in the navigation but still need a title. */
+const otherTitles: readonly { href: string; label: string }[] = [
+  { href: '/history', label: 'History' },
+];
+
 /** The page title shown in the top bar. */
 export function titleFor(pathname: string): string {
-  return allNav.find((entry) => isActive(entry.href, pathname))?.label ?? 'Connecto';
+  return (
+    [...allNav, ...otherTitles].find((entry) => isActive(entry.href, pathname))?.label ?? 'Connecto'
+  );
 }

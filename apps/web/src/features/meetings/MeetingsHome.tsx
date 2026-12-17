@@ -1,6 +1,7 @@
 'use client';
 
-import { CalendarPlus, Plus } from 'lucide-react';
+import { CalendarPlus, History, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 
 import { primaryButton, secondaryButton } from '@/components/ui/button-styles';
@@ -57,6 +58,13 @@ export function MeetingsHome() {
           )}
         </div>
         <UpcomingMeetings canCreate={canCreate} onStart={() => start('now')} />
+      </section>
+
+      <section aria-label="Past consultations">
+        <Link href="/history" className={secondaryButton}>
+          <History className="size-5" aria-hidden="true" />
+          Past consultations
+        </Link>
       </section>
 
       {canCreate && (

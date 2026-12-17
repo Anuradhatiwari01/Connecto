@@ -26,6 +26,8 @@ describe('navigation', () => {
     expect(titleFor('/')).toBe('Home');
     expect(titleFor('/schedule/new')).toBe('Schedule');
     expect(titleFor('/faq')).toBe('FAQ');
+    expect(titleFor('/history')).toBe('History');
+    expect(titleFor('/history/42')).toBe('History');
     expect(titleFor('/nowhere')).toBe('Connecto');
   });
 });
