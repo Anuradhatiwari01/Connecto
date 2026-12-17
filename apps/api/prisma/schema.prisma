@@ -74,7 +74,7 @@ model User {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   hostedMeetings      Meeting[]
   meetingParticipants MeetingParticipant[]
   sentInvitations     OrganizationInvitation[]
@@ -116,27 +116,35 @@ model Meeting {
 }
 
 model MeetingParticipant {
-  id              String           @id @default(uuid(7)) @db.Uuid
-  organizationId  String           @map("organization_id") @db.Uuid
-  meetingId       String           @map("meeting_id") @db.Uuid
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organizationId       String           @map("organization_id") @db.Uuid
+  meetingId            String           @map("meeting_id") @db.Uuid
   /// Set once the invitee has an account. Null while only an email invite exists.
-  userId          String?          @map("user_id") @db.Uuid
+  userId               String?          @map("user_id") @db.Uuid
   /// Stored lowercase. A row needs a userId or an inviteEmail (enforced by a check constraint).
-  inviteEmail     String?          @map("invite_email")
-  role            MeetingRole      @default(participant)
-  admissionStatus AdmissionStatus? @map("admission_status")
+  inviteEmail          String?          @map("invite_email")
+  role                 MeetingRole      @default(participant)
+  admissionStatus      AdmissionStatus? @map("admission_status")
   /// First time they entered the room.
-  joinedAt        DateTime?        @map("joined_at") @db.Timestamptz(3)
+  joinedAt             DateTime?        @map("joined_at") @db.Timestamptz(3)
   /// Most recent time they entered. In the room now when this is later than leftAt (or leftAt is null).
-  lastJoinedAt    DateTime?        @map("last_joined_at") @db.Timestamptz(3)
+  lastJoinedAt         DateTime?        @map("last_joined_at") @db.Timestamptz(3)
   /// Most recent time they left.
-  leftAt          DateTime?        @map("left_at") @db.Timestamptz(3)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  leftAt               DateTime?        @map("left_at") @db.Timestamptz(3)
+  /// SHA-256 of the guest invite token (ADR-016). Only the hash is stored, so a database leak is not a set of join links.
+  inviteTokenHash      String?          @unique @map("invite_token_hash")
+  inviteTokenExpiresAt DateTime?        @map("invite_token_expires_at") @db.Timestamptz(3)
+  /// Set when the host revokes the link. It also ends guest sessions already open.
+  inviteTokenRevokedAt DateTime?        @map("invite_token_revoked_at") @db.Timestamptz(3)
+  /// The name a guest gave when they joined. Shown in the room and in chat.
+  guestName            String?          @map("guest_name")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  meeting       Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestMessages Message[]
 
   @@unique([meetingId, userId])
   @@unique([meetingId, inviteEmail])
@@ -175,20 +183,27 @@ model OrganizationInvitation {
 /// One chat message in a meeting. Written once, never edited. The text is consultation data:
 /// it is never logged. Partitioning by month (ADR-005b) is deferred until volume needs it.
 model Message {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
-  meetingId      String   @map("meeting_id") @db.Uuid
-  senderId       String   @map("sender_id") @db.Uuid
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  meetingId          String   @map("meeting_id") @db.Uuid
+  /// Null for a message from a guest, who has no account. A check constraint requires a sender or a guest name.
+  senderId           String?  @map("sender_id") @db.Uuid
+  /// The guest's invitee row. Set null if the invitee is removed, so the message stays.
+  guestParticipantId String?  @map("guest_participant_id") @db.Uuid
+  /// The guest's name as it was when they wrote, so history still reads after the invitee row is gone.
+  guestName          String?  @map("guest_name")
   /// 1 to 2000 characters, enforced by a check constraint as well as by validation.
-  body           String
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  body               String
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  sender       User         @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  meeting          Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  sender           User?               @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  guestParticipant MeetingParticipant? @relation(fields: [guestParticipantId], references: [id], onDelete: SetNull)
 
   @@index([meetingId, createdAt, id])
   @@index([organizationId])
   @@index([senderId])
+  @@index([guestParticipantId])
   @@map("messages")
 }

@@ -390,7 +390,7 @@ export class MeetingsService {
    * cannot see the meeting gets the same 404 as for one that does not exist; an invitee who can
    * see it gets a 403.
    */
-  private async findManageable(
+  async findManageable(
     principal: Principal,
     user: Viewer,
     id: string,

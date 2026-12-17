@@ -28,8 +28,14 @@ export class SendMessageDto {
 }
 
 export class MessageSenderDto {
-  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({
+    description:
+      'A user id, or guest:<id> for someone who joined by invite link without an account.',
+  })
+  id!: string;
   @ApiProperty() name!: string;
+  @ApiPropertyOptional({ description: 'True for a guest.' })
+  guest?: boolean;
 }
 
 export class MessageDto {

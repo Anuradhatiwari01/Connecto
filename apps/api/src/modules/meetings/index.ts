@@ -1,3 +1,4 @@
+export { GuestInviteService } from './guest-invite.service';
 export { MeetingAccessService } from './meeting-access.service';
 export type { MeetingAccess } from './meeting-access.service';
 export { MeetingsModule } from './meetings.module';

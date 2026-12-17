@@ -345,6 +345,17 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Trade-offs:** The web server must hold `WEB_SESSION_SECRET` (at least 32 random characters; rotating it signs everyone out). The session cookie is about 2.7 KB, under the 4 KB browser limit. `/auth/logout` accepts only POST from the app's own origin. The web package scripts load the root `.env` with Node's `--env-file-if-exists` (Node 22.9 or newer), because setting `process.env` from `next.config.ts` does not reach request handlers.
 - **Revisit when:** Another client (mobile) needs the same sign in, or the realm moves to a provider that cannot issue refresh tokens to a public client.
 
+### ADR-016: Guests join one meeting with an invite link
+
+- **Decision:** An invitee with no account can join through a link. The host (or an organization admin) makes the link for an existing invitee with `POST /meetings/:id/guest-invites`; it returns a 256-bit random invite token **once**, and only its SHA-256 hash is stored on the `meeting_participants` row, with an expiry (24 hours after the scheduled start, or after it is made if that is later) and a revoked-at time. Making a new link replaces the old one. `POST /meetings/join/guest` takes the token and a display name and applies exactly the checks a member's join faces (cancelled, ended, too early, passcode, waiting room). On success it returns a LiveKit token and a **guest credential**.
+- **The guest credential** is a separate short-lived JWT: HS256, signed with `GUEST_TOKEN_SECRET`, issuer `connecto-api`, audience `connecto-guest`, lifetime 2 hours, carrying only the invitee row id and the meeting id. It is never the invite token. Member tokens must use an asymmetric algorithm, so a guest credential can never pass as a member token, and the guard hands a token to the guest verifier only on routes marked `@AllowGuest()` and only when it is HS256.
+- **What a guest can reach:** the chat of the one meeting the link was for, read and write, over REST (`GET` and `POST /meetings/:id/messages`) and the chat socket. Nothing else: every other route, and the chat of any other meeting, answers 401 or 404. Every request resolves the credential against the database, so revoking the link, removing the invitee, or the invitee getting an account (the row is then linked to a user) ends access at the next request or message, and a socket is refused at the handshake. A guest's chat messages are stored with `sender_id` null, a `guest_participant_id` and a `guest_name`, and are shown as `guest:<id>` with `guest: true`.
+- **The media room:** the guest's LiveKit identity is the invitee row id (a UUID, so presence webhooks update it like a member's). The room token is valid for 5 minutes like any other, and revoking does not disconnect a guest who is already in the room; removing someone from the call is the host controls work (later in phase 3).
+- **Why:** Consultations often include someone who should not need an account. Making the credential a separate, narrow token, rather than creating a user, means a leaked link can reach one meeting's chat and nothing in any member's data. Storing only a hash means a database read does not give anyone a working link. Wrong, expired, revoked and used-by-an-account tokens all answer the same 404 as an unknown meeting, and the endpoint is rate limited to 10 attempts a minute per address.
+- **Rejected:** Creating throwaway user accounts for guests (they would carry a role and an organization membership). Using the invite token itself as the session credential (it would sit in URLs and logs). A shared meeting-wide link (cannot be revoked per person and cannot say who joined).
+- **Trade-offs:** `GUEST_TOKEN_SECRET` is a new required variable; changing it ends every guest session. Replacing a link does not end a session already open with the old credential (it lasts until it expires, 2 hours, or until the link is revoked). The link itself (a URL) is built by the web app, and sending it by email comes with the invitation email work.
+- **Revisit when:** Guests need more than chat (notes, goals), which would widen `@AllowGuest()` deliberately, or when the host controls can remove a guest from the room.
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
@@ -360,6 +371,8 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | `GET /meetings` | List meetings (`when=upcoming` or `when=past`, cursor pagination). Each item has start and end times, duration and attendance (names, first join, last leave), so `when=past` is the meeting history |
 | `GET /meetings/:id` | Meeting details, with the same times, duration and attendance. The host sees everyone; an invitee sees only their own entry |
 | `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
+| `POST /meetings/:id/guest-invites`, `.../revoke` | Host: make or revoke the guest link for an invitee without an account (ADR-016) |
+| `POST /meetings/join/guest` | Public: join with a guest invite token and a display name (ADR-016) |
 | `POST /meetings/:id/admit` | Host admits a waiting participant |
 | `POST /meetings/:id/end` | Host ends the meeting for everyone |
 | `POST /meetings/:id/messages` | Send a chat message (1 to 2000 characters, 30 a minute per person) |
@@ -450,6 +463,7 @@ Environment variables (validated at startup):
 | `REDIS_URL` | Redis connection |
 | `LIVEKIT_URL` | LiveKit server URL (client-facing) |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Token signing and server API (secret at least 32 characters) |
+| `GUEST_TOKEN_SECRET` | Signs the guest session credential (ADR-016), at least 32 characters |
 | `LIVEKIT_TOKEN_TTL_SECONDS` | Media token lifetime, 30 to 3600 seconds, default 300 |
 | `FEATURE_MEETING_PASSCODE`, `FEATURE_WAITING_ROOM` | Feature flags for P1 join checks, default off |
 | `LIVEKIT_WEBHOOK_URL` | Compose only: where the local LiveKit posts webhooks. They are signed with the LiveKit API key pair |

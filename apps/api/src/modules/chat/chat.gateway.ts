@@ -18,11 +18,15 @@ import { validate } from 'class-validator';
 import type { Server, Socket } from 'socket.io';
 
 import {
+  type Actor,
+  GUEST_RESOLVER,
+  GuestCredentialService,
+  type GuestResolver,
   type Identity,
   InvalidTokenError,
+  isGuestToken,
   JwtVerifierService,
   PRINCIPAL_RESOLVER,
-  type Principal,
   type PrincipalResolver,
   VerifierUnavailableError,
 } from '../auth';
@@ -32,7 +36,8 @@ import type { MessageDto } from './dto/message.dto';
 import { type Ack, ChatSendDto, JoinMeetingRoomDto } from './dto/realtime.dto';
 
 interface SocketData {
-  principal: Principal;
+  /** A member, or a guest of one meeting. Either may use chat. */
+  actor: Actor;
   /** When the token that opened this connection stops being valid. */
   expiresAt: Date;
   expiryTimer?: NodeJS.Timeout;
@@ -68,6 +73,8 @@ export class ChatGateway implements OnModuleInit {
     private readonly access: MeetingAccessService,
     private readonly verifier: JwtVerifierService,
     @Inject(PRINCIPAL_RESOLVER) private readonly resolver: PrincipalResolver,
+    private readonly guestCredentials: GuestCredentialService,
+    @Inject(GUEST_RESOLVER) private readonly guestResolver: GuestResolver,
   ) {}
 
   onModuleInit(): void {
@@ -100,7 +107,7 @@ export class ChatGateway implements OnModuleInit {
       if (!joined.includes(room) && joined.length >= MAX_ROOMS_PER_SOCKET) {
         throw new ForbiddenException('Too many meetings open on one connection');
       }
-      await this.requireAccess(socket.data.principal, meetingId);
+      await this.requireAccess(socket.data.actor, meetingId);
       await socket.join(room);
       return { meetingId };
     });
@@ -129,7 +136,7 @@ export class ChatGateway implements OnModuleInit {
         throw new ForbiddenException('Join the meeting before sending messages');
       }
       // The service checks access again, so a revoked invitation stops working at once.
-      return this.chat.send(socket.data.principal, meetingId, text);
+      return this.chat.send(socket.data.actor, meetingId, text);
     });
   }
 
@@ -142,6 +149,10 @@ export class ChatGateway implements OnModuleInit {
     const token = tokenFrom(socket);
     if (!token) {
       throw new Error('unauthorized');
+    }
+    if (isGuestToken(token)) {
+      await this.authenticateGuest(socket, token);
+      return;
     }
     let identity: Identity;
     try {
@@ -161,9 +172,31 @@ export class ChatGateway implements OnModuleInit {
       throw new Error('forbidden');
     }
 
-    socket.data = { principal, expiresAt: identity.expiresAt };
+    this.accept(socket, { kind: 'member', principal }, identity.expiresAt);
+  }
+
+  /** A guest credential, checked against the database like a member's token is. */
+  private async authenticateGuest(socket: ChatSocket, token: string): Promise<void> {
+    try {
+      const claims = await this.guestCredentials.verify(token);
+      const guest = await this.guestResolver.resolve(claims);
+      if (!guest) {
+        throw new InvalidTokenError('no such guest');
+      }
+      this.accept(socket, { kind: 'guest', guest }, claims.expiresAt);
+    } catch (error) {
+      if (error instanceof InvalidTokenError) {
+        this.logger.debug(`Socket refused: ${error.reason}`);
+        throw new Error('unauthorized');
+      }
+      throw error;
+    }
+  }
+
+  private accept(socket: ChatSocket, actor: Actor, expiresAt: Date): void {
+    socket.data = { actor, expiresAt };
     // A connection must not outlive its token. The client reconnects with a fresh one.
-    const remaining = Math.min(identity.expiresAt.getTime() - Date.now(), MAX_TIMER_MS);
+    const remaining = Math.min(expiresAt.getTime() - Date.now(), MAX_TIMER_MS);
     socket.data.expiryTimer = setTimeout(() => this.expire(socket), Math.max(remaining, 0));
     socket.data.expiryTimer.unref();
   }
@@ -173,8 +206,8 @@ export class ChatGateway implements OnModuleInit {
     socket.disconnect(true);
   }
 
-  private async requireAccess(principal: Principal, meetingId: string): Promise<void> {
-    const access = await this.access.find(principal, meetingId);
+  private async requireAccess(actor: Actor, meetingId: string): Promise<void> {
+    const access = await this.access.findForActor(actor, meetingId);
     if (!access) {
       throw new NotFoundException('Meeting not found');
     }

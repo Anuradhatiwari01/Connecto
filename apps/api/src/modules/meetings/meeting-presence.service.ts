@@ -58,14 +58,14 @@ export class MeetingPresenceService implements OnModuleInit {
               last_joined_at = GREATEST(last_joined_at, ${at}::timestamptz(3)),
               updated_at = now()
           WHERE meeting_id = ${id}::uuid AND organization_id = ${organizationId}::uuid
-            AND user_id = ${event.identity}::uuid`;
+            AND (user_id = ${event.identity}::uuid OR id = ${event.identity}::uuid)`;
         return;
       case 'participant_left':
         await this.prisma.$executeRaw`
           UPDATE meeting_participants
           SET left_at = GREATEST(left_at, ${at}::timestamptz(3)), updated_at = now()
           WHERE meeting_id = ${id}::uuid AND organization_id = ${organizationId}::uuid
-            AND user_id = ${event.identity}::uuid`;
+            AND (user_id = ${event.identity}::uuid OR id = ${event.identity}::uuid)`;
         return;
     }
   }

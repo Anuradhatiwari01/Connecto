@@ -23,12 +23,14 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
-import { CurrentPrincipal, type Principal } from '../auth';
+import { AllowGuest, CurrentActor, type Actor } from '../auth';
 import { ChatService } from './chat.service';
 import { ListMessagesQuery, MessageDto, MessageListDto, SendMessageDto } from './dto/message.dto';
 
 @ApiTags('chat')
 @ApiBearerAuth()
+// The only routes a guest credential opens: this meeting's chat, read and write (ADR-016).
+@AllowGuest()
 @ApiUnauthorizedResponse({ description: 'Missing or invalid token.' })
 @ApiNotFoundResponse({ description: 'No such meeting, or you are not the host or an invitee.' })
 @ApiForbiddenResponse({ description: 'You have not been admitted to the meeting.' })
@@ -46,25 +48,26 @@ export class ChatController {
   })
   @ApiTooManyRequestsResponse({ description: 'More than 30 messages in a minute.' })
   send(
-    @CurrentPrincipal() principal: Principal,
+    @CurrentActor() actor: Actor,
     @Param('meetingId', ParseUUIDPipe) meetingId: string,
     @Body() body: SendMessageDto,
   ): Promise<MessageDto> {
-    return this.chat.send(principal, meetingId, body.text);
+    return this.chat.send(actor, meetingId, body.text);
   }
 
   @Get()
   @ApiOperation({
     summary: 'Chat history, oldest first',
-    description: 'Available to the host and invitees during and after the meeting.',
+    description:
+      'Available to the host and invitees during and after the meeting, and to a guest of this meeting.',
   })
   @ApiOkResponse({ type: MessageListDto })
   @ApiBadRequestResponse({ description: 'Invalid limit or cursor.' })
   list(
-    @CurrentPrincipal() principal: Principal,
+    @CurrentActor() actor: Actor,
     @Param('meetingId', ParseUUIDPipe) meetingId: string,
     @Query() query: ListMessagesQuery,
   ): Promise<MessageListDto> {
-    return this.chat.list(principal, meetingId, query);
+    return this.chat.list(actor, meetingId, query);
   }
 }

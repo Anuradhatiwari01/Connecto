@@ -8,7 +8,7 @@ import {
 import type { Message } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
-import type { Principal } from '../auth';
+import { organizationOf, type Actor } from '../auth';
 import { MeetingAccessService, type MeetingAccess } from '../meetings';
 import { UsersService } from '../users';
 import { ChatRateLimiter } from './chat-rate-limiter';
@@ -42,25 +42,32 @@ export class ChatService {
   }
 
   /** Saves a message. The text must already be validated and trimmed. */
-  async send(principal: Principal, meetingId: string, text: string): Promise<MessageDto> {
-    const access = await this.requireAccess(principal, meetingId);
+  async send(actor: Actor, meetingId: string, text: string): Promise<MessageDto> {
+    const access = await this.requireAccess(actor, meetingId);
     if (access.status === 'ended') {
       throw new GoneException('This meeting has ended. Its chat is read only.');
     }
     if (access.status === 'cancelled') {
       throw new GoneException('This meeting was cancelled');
     }
-    await this.limiter.consume(principal.userId);
+    await this.limiter.consume(
+      actor.kind === 'member' ? actor.principal.userId : `guest:${actor.guest.participantId}`,
+    );
 
     const message = await this.prisma.message.create({
       data: {
-        organizationId: principal.organizationId,
+        organizationId: organizationOf(actor),
         meetingId: access.meetingId,
-        senderId: principal.userId,
         body: text,
+        ...(actor.kind === 'member'
+          ? { senderId: actor.principal.userId }
+          : { guestParticipantId: actor.guest.participantId, guestName: actor.guest.name }),
       },
     });
-    const dto = toDto(message, new Map([[principal.userId, principal.name]]));
+    const dto = toDto(
+      message,
+      new Map(actor.kind === 'member' ? [[actor.principal.userId, actor.principal.name]] : []),
+    );
     this.notify(dto);
     return dto;
   }
@@ -79,18 +86,15 @@ export class ChatService {
   }
 
   /** The history, oldest first. Keyset pagination over (created at, id) so nothing is skipped or repeated. */
-  async list(
-    principal: Principal,
-    meetingId: string,
-    query: ListMessagesQuery,
-  ): Promise<MessageListDto> {
-    const access = await this.requireAccess(principal, meetingId);
+  async list(actor: Actor, meetingId: string, query: ListMessagesQuery): Promise<MessageListDto> {
+    const access = await this.requireAccess(actor, meetingId);
+    const organizationId = organizationOf(actor);
     const limit = query.limit ?? DEFAULT_MESSAGES_PAGE_SIZE;
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
 
     const rows = await this.prisma.message.findMany({
       where: {
-        organizationId: principal.organizationId,
+        organizationId,
         meetingId: access.meetingId,
         ...(cursor
           ? {
@@ -106,8 +110,8 @@ export class ChatService {
     });
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const names = await this.users.findNames(principal.organizationId, [
-      ...new Set(page.map((message) => message.senderId)),
+    const names = await this.users.findNames(organizationId, [
+      ...new Set(page.flatMap((message) => (message.senderId ? [message.senderId] : []))),
     ]);
 
     return {
@@ -120,8 +124,8 @@ export class ChatService {
   }
 
   /** Same answer for "no such meeting" and "not yours", so meeting ids cannot be probed. */
-  private async requireAccess(principal: Principal, meetingId: string): Promise<MeetingAccess> {
-    const access = await this.access.find(principal, meetingId);
+  private async requireAccess(actor: Actor, meetingId: string): Promise<MeetingAccess> {
+    const access = await this.access.findForActor(actor, meetingId);
     if (!access) {
       throw new NotFoundException('Meeting not found');
     }
@@ -136,7 +140,14 @@ function toDto(message: Message, names: Map<string, string>): MessageDto {
   return {
     id: message.id,
     meetingId: message.meetingId,
-    sender: { id: message.senderId, name: names.get(message.senderId) ?? 'Former member' },
+    sender: message.senderId
+      ? { id: message.senderId, name: names.get(message.senderId) ?? 'Former member' }
+      : {
+          // The invitee row may be gone, so a message without one falls back to its own id.
+          id: `guest:${message.guestParticipantId ?? message.id}`,
+          name: message.guestName ?? 'Guest',
+          guest: true,
+        },
     text: message.body,
     createdAt: message.createdAt.toISOString(),
   };
