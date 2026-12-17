@@ -357,6 +357,17 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Trade-offs:** `GUEST_TOKEN_SECRET` is a new required variable; changing it ends every guest session. Replacing a link does not end a session already open with the old credential (it lasts until it expires, 2 hours, or until the link is revoked). The link itself (a URL) is built by the web app, and sending it by email comes with the invitation email work.
 - **Revisit when:** Guests need more than chat (notes, goals), which would widen `@AllowGuest()` deliberately, or when the host controls can remove a guest from the room.
 
+### ADR-017: The waiting room
+
+- **Decision:** A host can switch the waiting room on for a meeting (`waitingRoomEnabled`, set when creating or editing it, off by default). It applies only while `FEATURE_WAITING_ROOM` is on for the deployment, which stays the global kill switch. With both on, an invitee who is not admitted yet is put in the waiting list instead of getting a media token. The join answers 403 "Waiting for the host to admit you" for a member, and **202 with `status: "waiting"` and the guest credential, but no media token,** for a guest (the credential is what lets them listen for the decision). The host reads `GET /meetings/:id/waiting` and decides with `POST .../waiting/:participantId/admit` or `/deny`. Both are idempotent, host only (an invitee gets 403, anyone else 404), and an admitted person who has not joined yet simply joins again and gets a normal token. A denied person gets the usual 403 from then on; the host can admit them later. Denying someone already admitted is a 409.
+- **Realtime (on the chat socket, ADR-014):** the host sends `waiting.watch {meetingId}` and then hears `waiting.joined` (who, when) and `waiting.left` (`outcome`: `admitted`, `denied` or `left`). A waiter sends `waiting.enter {meetingId}`, which answers with their current status (so a decision made before they connected is not missed), and then hears `waiting.admitted` or `waiting.denied`. Waiting people are in neither the host's room nor the meeting's chat room, so the list is not visible to anyone but the host, and waiters cannot read or write chat. Events are sent only for a change that really happened, so repeating a decision says nothing twice.
+- **Leaving:** when the last socket of a waiter closes, or they send `waiting.leave`, and they are still waiting, they go back to no status and `waiting.left` (`left`) goes to the host. They wait again the next time they ask to join. Switching the waiting room off admits everyone who is waiting.
+- **How it is built:** the meetings module owns the state (`admission_status`, with `waiting_since` for the order) and changes it with conditional updates, so a host and a leaving waiter cannot contradict each other. It announces each change as a domain event; the chat gateway, which owns the socket, turns the events into socket events. The meetings module never imports chat.
+- **Why:** A consultation host often wants to see who is at the door before anyone is in the room, and a guest has no account to check. Making a decision an idempotent, conditional update keeps two open tabs and slow networks from producing odd states.
+- **Rejected:** Keeping waiters in the meeting's chat room (they would read chat). Polling the list from the client (slow, and wasteful at scale). Treating the host's open page as the only record (a reload would lose who is waiting).
+- **Trade-offs:** A waiter who loses their connection for a moment drops off the list and has to ask to join again (the web app does it for them). The toggle can only be changed before the meeting starts, with the rest of the meeting's settings. Org admins who are not the host cannot manage the list.
+- **Revisit when:** Hosts need to change the setting during a call, or lock a meeting.
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
@@ -373,8 +384,8 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | `GET /meetings/:id` | Meeting details, with the same times, duration and attendance. The host sees everyone; an invitee sees only their own entry |
 | `POST /meetings/:code/join` | Check permission, return LiveKit token and room info |
 | `POST /meetings/:id/guest-invites`, `.../revoke` | Host: make or revoke the guest link for an invitee without an account (ADR-016) |
-| `POST /meetings/join/guest` | Public: join with a guest invite token and a display name (ADR-016) |
-| `POST /meetings/:id/admit` | Host admits a waiting participant |
+| `POST /meetings/join/guest` | Public: join with a guest invite token and a display name (ADR-016). 202 while the guest waits for the host (ADR-017) |
+| `GET /meetings/:id/waiting`, `POST .../waiting/:participantId/admit`, `.../deny` | Host: see who is waiting, let them in or refuse them (ADR-017) |
 | `POST /meetings/:id/end` | Host ends the meeting for everyone |
 | `POST /meetings/:id/messages` | Send a chat message (1 to 2000 characters, 30 a minute per person) |
 | `GET /meetings/:id/messages` | Chat history, oldest first (cursor pagination) |

@@ -15,14 +15,22 @@ import { MeetingJoinService } from './meeting-join.service';
 import { MeetingPresenceService } from './meeting-presence.service';
 import { MeetingsController } from './meetings.controller';
 import { MeetingsService } from './meetings.service';
+import { WaitingRoomController } from './waiting-room.controller';
+import { WaitingRoomService } from './waiting-room.service';
 
 @Module({
   imports: [PrismaModule, LivekitModule, UsersModule, AuthModule],
-  controllers: [MeetingsController, GuestJoinController, GuestInvitesController],
+  controllers: [
+    MeetingsController,
+    GuestJoinController,
+    GuestInvitesController,
+    WaitingRoomController,
+  ],
   providers: [
     MeetingsService,
     MeetingJoinService,
     JoinPolicy,
+    WaitingRoomService,
     GuestInviteService,
     GuestJoinService,
     GuestSessionService,
@@ -31,6 +39,12 @@ import { MeetingsService } from './meetings.service';
     MeetingPresenceService,
     MeetingAccessService,
   ],
-  exports: [MeetingsService, MeetingAccessService, GuestInviteService, GUEST_RESOLVER],
+  exports: [
+    MeetingsService,
+    MeetingAccessService,
+    GuestInviteService,
+    WaitingRoomService,
+    GUEST_RESOLVER,
+  ],
 })
 export class MeetingsModule {}

@@ -6,6 +6,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import {
   ConnectedSocket,
   MessageBody,
@@ -30,7 +31,14 @@ import {
   type PrincipalResolver,
   VerifierUnavailableError,
 } from '../auth';
-import { MeetingAccessService } from '../meetings';
+import {
+  MEETING_EVENTS,
+  MeetingAccessService,
+  type MeetingAdmissionDecidedEvent,
+  type MeetingWaitingLeftEvent,
+  type MeetingWaitingStartedEvent,
+  WaitingRoomService,
+} from '../meetings';
 import { ChatService } from './chat.service';
 import type { MessageDto } from './dto/message.dto';
 import { type Ack, ChatSendDto, JoinMeetingRoomDto } from './dto/realtime.dto';
@@ -41,10 +49,32 @@ interface SocketData {
   /** When the token that opened this connection stops being valid. */
   expiresAt: Date;
   expiryTimer?: NodeJS.Timeout;
+  /** Invitee rows this connection is waiting as. When the last connection of one goes, they stop waiting. */
+  waitingAs?: Set<string>;
 }
 interface ServerEvents {
   'chat.message': (message: MessageDto) => void;
   'auth.expired': () => void;
+  /** To the host: someone started waiting. */
+  'waiting.joined': (entry: WaitingJoinedPayload) => void;
+  /** To the host: someone is no longer waiting, and why. */
+  'waiting.left': (entry: WaitingLeftPayload) => void;
+  /** To a waiter: the host let them in. They join as usual. */
+  'waiting.admitted': (entry: { meetingId: string }) => void;
+  /** To a waiter: the host refused them. */
+  'waiting.denied': (entry: { meetingId: string }) => void;
+}
+export interface WaitingJoinedPayload {
+  meetingId: string;
+  participantId: string;
+  name: string;
+  guest: boolean;
+  waitingSince: string;
+}
+export interface WaitingLeftPayload {
+  meetingId: string;
+  participantId: string;
+  outcome: 'admitted' | 'denied' | 'left';
 }
 type ChatSocket = Socket<Record<string, never>, ServerEvents, Record<string, never>, SocketData>;
 
@@ -54,6 +84,10 @@ const MAX_ROOMS_PER_SOCKET = 5;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export const roomOf = (meetingId: string): string => `meeting:${meetingId}`;
+/** Where the host hears about the waiting room. Only the host of the meeting can join it. */
+export const hostRoomOf = (meetingId: string): string => `waiting-host:${meetingId}`;
+/** Where one waiter hears the host's decision. Only that invitee can join it. */
+export const waiterRoomOf = (participantId: string): string => `waiting-waiter:${participantId}`;
 
 /**
  * Real-time chat. A client connects with its bearer token, joins the rooms of meetings it
@@ -71,6 +105,7 @@ export class ChatGateway implements OnModuleInit {
   constructor(
     private readonly chat: ChatService,
     private readonly access: MeetingAccessService,
+    private readonly waitingRoom: WaitingRoomService,
     private readonly verifier: JwtVerifierService,
     @Inject(PRINCIPAL_RESOLVER) private readonly resolver: PrincipalResolver,
     private readonly guestCredentials: GuestCredentialService,
@@ -93,6 +128,72 @@ export class ChatGateway implements OnModuleInit {
 
   handleDisconnect(socket: ChatSocket): void {
     clearTimeout(socket.data.expiryTimer);
+    for (const participantId of socket.data.waitingAs ?? []) {
+      void this.stopWaitingIfAlone(participantId);
+    }
+  }
+
+  /** The host starts listening for people at the door. Only the host of the meeting may. */
+  @SubscribeMessage('waiting.watch')
+  watchWaiting(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ): Promise<Ack<{ meetingId: string }>> {
+    return this.reply(socket, async () => {
+      const { meetingId } = await parse(JoinMeetingRoomDto, body);
+      const access = await this.access.findForActor(socket.data.actor, meetingId);
+      // Anyone who is not the host gets the 404 of a meeting they cannot see: the list is not theirs to know about.
+      if (!access || !access.isHost) {
+        throw new NotFoundException('Meeting not found');
+      }
+      await socket.join(hostRoomOf(meetingId));
+      return { meetingId };
+    });
+  }
+
+  /**
+   * A person the host has not admitted yet asks to hear the decision. It also marks them as
+   * still there: when their last connection closes they leave the waiting list.
+   */
+  @SubscribeMessage('waiting.enter')
+  enterWaiting(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ): Promise<Ack<{ meetingId: string; status: 'waiting' | 'admitted' | 'denied' }>> {
+    return this.reply(socket, async () => {
+      const { meetingId } = await parse(JoinMeetingRoomDto, body);
+      const access = await this.access.findForActor(socket.data.actor, meetingId);
+      if (!access) {
+        throw new NotFoundException('Meeting not found');
+      }
+      if (!access.participantId || !access.admission || access.isHost) {
+        throw new ForbiddenException('You are not waiting for this meeting');
+      }
+      if (access.admission === 'waiting') {
+        socket.data.waitingAs ??= new Set();
+        socket.data.waitingAs.add(access.participantId);
+        await socket.join(waiterRoomOf(access.participantId));
+      }
+      // A decision that came before this call is answered here, so nobody waits for an event they missed.
+      return { meetingId, status: access.admission };
+    });
+  }
+
+  /** The waiter gives up. */
+  @SubscribeMessage('waiting.leave')
+  leaveWaiting(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ): Promise<Ack<{ meetingId: string }>> {
+    return this.reply(socket, async () => {
+      const { meetingId } = await parse(JoinMeetingRoomDto, body);
+      const access = await this.access.findForActor(socket.data.actor, meetingId);
+      if (access?.participantId && socket.data.waitingAs?.delete(access.participantId)) {
+        await socket.leave(waiterRoomOf(access.participantId));
+        await this.stopWaitingIfAlone(access.participantId);
+      }
+      return { meetingId };
+    });
   }
 
   @SubscribeMessage('meeting.join')
@@ -138,6 +239,54 @@ export class ChatGateway implements OnModuleInit {
       // The service checks access again, so a revoked invitation stops working at once.
       return this.chat.send(socket.data.actor, meetingId, text);
     });
+  }
+
+  @OnEvent(MEETING_EVENTS.waitingStarted)
+  onWaitingStarted(event: MeetingWaitingStartedEvent): void {
+    this.server?.to(hostRoomOf(event.meetingId)).emit('waiting.joined', {
+      meetingId: event.meetingId,
+      participantId: event.participantId,
+      name: event.name,
+      guest: event.guest,
+      waitingSince: event.waitingSince,
+    });
+  }
+
+  @OnEvent(MEETING_EVENTS.waitingLeft)
+  onWaitingLeft(event: MeetingWaitingLeftEvent): void {
+    this.server?.to(hostRoomOf(event.meetingId)).emit('waiting.left', {
+      meetingId: event.meetingId,
+      participantId: event.participantId,
+      outcome: 'left',
+    });
+  }
+
+  @OnEvent(MEETING_EVENTS.admissionDecided)
+  onAdmissionDecided(event: MeetingAdmissionDecidedEvent): void {
+    if (event.wasWaiting) {
+      this.server?.to(hostRoomOf(event.meetingId)).emit('waiting.left', {
+        meetingId: event.meetingId,
+        participantId: event.participantId,
+        outcome: event.decision === 'admitted' ? 'admitted' : 'denied',
+      });
+    }
+    this.server
+      ?.to(waiterRoomOf(event.participantId))
+      .emit(event.decision === 'admitted' ? 'waiting.admitted' : 'waiting.denied', {
+        meetingId: event.meetingId,
+      });
+  }
+
+  /** The invitee has no connection left that is waiting for them, so they are off the list. */
+  private async stopWaitingIfAlone(participantId: string): Promise<void> {
+    try {
+      const remaining = (await this.server?.in(waiterRoomOf(participantId)).fetchSockets()) ?? [];
+      if (remaining.length === 0) {
+        await this.waitingRoom.leave(participantId);
+      }
+    } catch (error) {
+      this.logger.error(`Could not update the waiting room: ${(error as Error).name}`);
+    }
   }
 
   private broadcast(message: MessageDto): void {

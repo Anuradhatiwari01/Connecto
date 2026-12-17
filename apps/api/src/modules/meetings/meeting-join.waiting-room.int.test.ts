@@ -20,7 +20,7 @@ describe('POST /meetings/:code/join with the waiting room flag on (integration)'
     });
 
   it('puts a new invitee in the waiting room and refuses the token', async () => {
-    const meeting = await createMeeting();
+    const meeting = await createMeeting({ waitingRoomEnabled: true });
     const response = await join(await guestToken(), meeting.joinCode).expect(403);
 
     expect(response.body.message).toBe('Waiting for the host to admit you');
@@ -28,14 +28,14 @@ describe('POST /meetings/:code/join with the waiting room flag on (integration)'
   });
 
   it('keeps refusing while waiting', async () => {
-    const meeting = await createMeeting();
+    const meeting = await createMeeting({ waitingRoomEnabled: true });
     const guest = await guestToken();
     await join(guest, meeting.joinCode).expect(403);
     await join(guest, meeting.joinCode).expect(403);
   });
 
   it('lets an admitted invitee in', async () => {
-    const meeting = await createMeeting();
+    const meeting = await createMeeting({ waitingRoomEnabled: true });
     await h.prisma.meetingParticipant.updateMany({
       where: { meetingId: meeting.id, inviteEmail: 'guest@example.com' },
       data: { admissionStatus: 'admitted' },
@@ -45,7 +45,7 @@ describe('POST /meetings/:code/join with the waiting room flag on (integration)'
   });
 
   it('refuses an invitee the host denied', async () => {
-    const meeting = await createMeeting();
+    const meeting = await createMeeting({ waitingRoomEnabled: true });
     await h.prisma.meetingParticipant.updateMany({
       where: { meetingId: meeting.id, inviteEmail: 'guest@example.com' },
       data: { admissionStatus: 'denied' },
@@ -55,8 +55,25 @@ describe('POST /meetings/:code/join with the waiting room flag on (integration)'
     expect(response.body.message).toBe('The host did not admit you to this meeting');
   });
 
-  it('never makes the host wait', async () => {
+  it('lets invitees straight in when the host did not switch the waiting room on', async () => {
     const meeting = await createMeeting();
+
+    await join(await guestToken(), meeting.joinCode).expect(200);
+    expect((await guestEntry(meeting.id)).admissionStatus).toBeNull();
+  });
+
+  it('keeps refusing an invitee the host denied after the waiting room is switched off', async () => {
+    const meeting = await createMeeting();
+    await h.prisma.meetingParticipant.updateMany({
+      where: { meetingId: meeting.id, inviteEmail: 'guest@example.com' },
+      data: { admissionStatus: 'denied' },
+    });
+
+    await join(await guestToken(), meeting.joinCode).expect(403);
+  });
+
+  it('never makes the host wait', async () => {
+    const meeting = await createMeeting({ waitingRoomEnabled: true });
     await join(await hostToken(), meeting.joinCode).expect(200);
   });
 });

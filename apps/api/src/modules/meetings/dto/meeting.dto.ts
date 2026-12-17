@@ -64,6 +64,12 @@ export class MeetingSummaryDto {
   @ApiProperty({ description: 'True when the caller is the host.' })
   isHost!: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether the host switched the waiting room on for this meeting. It applies only where the waiting room is enabled for the deployment.',
+  })
+  waitingRoomEnabled!: boolean;
+
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 

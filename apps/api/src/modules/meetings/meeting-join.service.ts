@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type Meeting, type MeetingParticipant } from '@prisma/client';
 
 import { PrismaService } from '../../prisma';
@@ -51,7 +51,13 @@ export class MeetingJoinService {
     this.policy.assertJoinable(meeting, isHost);
     if (!isHost) {
       await this.policy.assertPasscode(meeting, input.passcode);
-      await this.policy.assertAdmitted(entry);
+      const admission = await this.policy.admission(meeting, entry, {
+        name: user.name,
+        guest: false,
+      });
+      if (admission === 'waiting') {
+        throw new ForbiddenException('Waiting for the host to admit you');
+      }
     }
 
     // 3. Issue the token, then remember who this invitee turned out to be.

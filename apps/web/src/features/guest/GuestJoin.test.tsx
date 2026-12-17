@@ -241,6 +241,20 @@ describe('GuestJoin', () => {
       expect(await screen.findByText(/In the call as/)).toBeVisible();
     });
 
+    it('treats a 202 (the host has not admitted the guest) as a refusal to wait out, never as a join', async () => {
+      fetchMock.mockImplementation(() =>
+        respond(202, { status: 'waiting', meetingId: 'm1', participantId: 'p1' }),
+      );
+      const { user } = await toPreJoin();
+      await user.click(screen.getByRole('button', { name: 'Join now' }));
+
+      expect(
+        await screen.findByText('The host has to let you in first. Try again in a moment.'),
+      ).toBeVisible();
+      expect(screen.queryByText(/In the call as/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Join now' })).toBeEnabled();
+    });
+
     it('says to wait after too many attempts, and offers another try', async () => {
       fetchMock.mockImplementation(() =>
         respond(429, { statusCode: 429, message: 'Too Many Requests' }),
