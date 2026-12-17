@@ -49,11 +49,14 @@ export function CreateMeetingDialog({
   open,
   onOpenChange,
   initialMode,
+  initialScheduledAt,
   returnFocusTo,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialMode: StartMode;
+  /** A datetime-local value to start the time field with, for a consultation planned from a calendar day. */
+  initialScheduledAt?: string;
   /** Where focus goes on close. Radix only does this for a DialogTrigger, and this has none. */
   returnFocusTo: () => HTMLElement | null | undefined;
 }) {
@@ -66,26 +69,38 @@ export function CreateMeetingDialog({
           returnFocusTo()?.focus();
         }}
       >
-        <CreateFlow initialMode={initialMode} />
+        <CreateFlow initialMode={initialMode} initialScheduledAt={initialScheduledAt} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CreateFlow({ initialMode }: { initialMode: StartMode }) {
+function CreateFlow({
+  initialMode,
+  initialScheduledAt,
+}: {
+  initialMode: StartMode;
+  initialScheduledAt?: string;
+}) {
   const [created, setCreated] = useState<Meeting>();
   return created ? (
     <CreatedPanel meeting={created} />
   ) : (
-    <CreateForm initialMode={initialMode} onCreated={setCreated} />
+    <CreateForm
+      initialMode={initialMode}
+      initialScheduledAt={initialScheduledAt}
+      onCreated={setCreated}
+    />
   );
 }
 
 function CreateForm({
   initialMode,
+  initialScheduledAt,
   onCreated,
 }: {
   initialMode: StartMode;
+  initialScheduledAt?: string;
   onCreated: (meeting: Meeting) => void;
 }) {
   const user = useCurrentUser();
@@ -104,7 +119,7 @@ function CreateForm({
     defaultValues: {
       title: firstName ? `${firstName}'s Video Consultation` : 'Video Consultation',
       when: initialMode,
-      scheduledAt: '',
+      scheduledAt: initialScheduledAt ?? '',
       invitees: '',
     },
   });
