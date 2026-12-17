@@ -411,25 +411,136 @@ describe('CallScreen', () => {
       const { user } = renderCall();
 
       await user.click(screen.getByRole('button', { name: 'Participants' }));
-      const panel = screen.getByRole('complementary', { name: 'Participants' });
+      const panel = screen.getByRole('dialog', { name: 'Participants' });
       expect(within(panel).getByRole('heading', { name: /Participants/ })).toHaveTextContent('(2)');
       expect(within(panel).getByText('Alice Example (You)')).toBeInTheDocument();
       expect(within(panel).getByText('Bob Jones')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Participants' }));
-      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('chat toggles a panel, and switching between the two panels replaces one with the other', async () => {
       const { user } = renderCall();
 
       await user.click(screen.getByRole('button', { name: 'Chat' }));
-      expect(screen.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+      expect(screen.getByRole('dialog', { name: 'Chat' })).toBeVisible();
       expect(screen.getByText(/^Chat for /)).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Participants' }));
-      expect(screen.queryByRole('complementary', { name: 'Chat' })).not.toBeInTheDocument();
-      expect(screen.getByRole('complementary', { name: 'Participants' })).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Chat' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Participants' })).toBeVisible();
+    });
+  });
+
+  describe('the side sheet', () => {
+    it('opens over the video without changing its layout', async () => {
+      inCall(me, bob);
+      const { user } = renderCall();
+      const grid = screen.getByRole('list', { name: 'Participants' });
+      // The classes of the grid and of everything around it: a layout change shows up here.
+      const layout = () => {
+        const classes: string[] = [];
+        for (let node: Element | null = grid; node; node = node.parentElement) {
+          classes.push(node.className);
+        }
+        return classes;
+      };
+      const before = layout();
+
+      await user.click(screen.getByRole('button', { name: 'Chat' }));
+
+      const sheet = screen.getByRole('dialog', { name: 'Chat' });
+      expect(sheet.className).toContain('absolute');
+      expect(sheet).not.toContainElement(grid);
+      expect(screen.getByRole('list', { name: 'Participants' })).toBe(grid);
+      expect(layout()).toEqual(before);
+    });
+
+    it('moves focus in, and Escape closes it and puts focus back on the button that opened it', async () => {
+      const { user } = renderCall();
+      const opener = screen.getByRole('button', { name: 'Chat' });
+
+      await user.click(opener);
+      const sheet = screen.getByRole('dialog', { name: 'Chat' });
+      expect(sheet).toContainElement(document.activeElement as HTMLElement);
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(opener).toHaveFocus());
+    });
+
+    it('has a close button, and leaves the call controls working while it is open', async () => {
+      const { user } = renderCall();
+      const opener = screen.getByRole('button', { name: 'Participants' });
+      await user.click(opener);
+
+      await user.click(screen.getByRole('button', { name: 'Unmute microphone' }));
+      expect(lk.toggles['microphone']!.toggle).toHaveBeenCalledOnce();
+      expect(screen.getByRole('dialog', { name: 'Participants' })).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Close panel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(opener).toHaveFocus());
+    });
+  });
+
+  describe('the quick tools row', () => {
+    it('shows the five tools, and the ones that are not built yet say so', () => {
+      renderCall();
+      const row = screen.getByRole('region', { name: 'Quick tools' });
+
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual([
+        'Note pad Coming soon',
+        'Share screen',
+        'Transcriptions Coming soon',
+        'Goal tracker Coming soon',
+        'Tools Coming soon',
+      ]);
+      const notes = within(row).getByRole('button', { name: 'Note pad Coming soon' });
+      expect(notes).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('shares the screen like the control bar button does', async () => {
+      vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: vi.fn() } });
+      const { user } = renderCall();
+
+      await user.click(screen.getByRole('button', { name: 'Share screen' }));
+
+      expect(lk.toggles['screen_share']!.toggle).toHaveBeenCalledOnce();
+    });
+
+    it('says when the screen is being shared, and stops it', async () => {
+      lk.enabled = { screen_share: true };
+      vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: vi.fn() } });
+      const { user } = renderCall();
+
+      const tile = screen.getByRole('button', { name: 'Stop sharing' });
+      expect(tile).toHaveAttribute('aria-pressed', 'true');
+      await user.click(tile);
+
+      expect(lk.toggles['screen_share']!.toggle).toHaveBeenCalledOnce();
+    });
+
+    it('tells the person when the browser cannot share, from the tile too', async () => {
+      const { user } = renderCall();
+
+      await user.click(screen.getByRole('button', { name: 'Share screen' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Screen sharing is not available');
+    });
+
+    it('does nothing when an unavailable tool is pressed', async () => {
+      const { user } = renderCall();
+
+      await user.click(screen.getByRole('button', { name: 'Goal tracker Coming soon' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 
@@ -747,7 +858,7 @@ describe('CallScreen', () => {
       expect(await screen.findByText('Priya Rao is waiting to be admitted.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Participants, 1 waiting' }));
 
-      const panel = screen.getByRole('complementary', { name: 'Participants' });
+      const panel = screen.getByRole('dialog', { name: 'Participants' });
       expect(within(panel).getByRole('heading', { name: /Waiting to join/ })).toBeVisible();
       expect(within(panel).getByText('Priya Rao')).toBeVisible();
     });
@@ -831,9 +942,7 @@ describe('CallScreen', () => {
 
       await user.click(screen.getByRole('button', { name: 'Participants' }));
 
-      expect(screen.getByRole('complementary', { name: 'Participants' })).toHaveTextContent(
-        'Bob Jones',
-      );
+      expect(screen.getByRole('dialog', { name: 'Participants' })).toHaveTextContent('Bob Jones');
       expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
     });
 

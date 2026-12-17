@@ -42,7 +42,7 @@ test('the host admits someone from the waiting room and they enter the call', as
     await expect(host.getByRole('button', { name: 'Participants, 1 waiting' })).toBeVisible();
     await expect(host.getByText('Priya Waiting is waiting to be admitted.')).toBeAttached();
     await host.getByRole('button', { name: 'Participants, 1 waiting' }).click();
-    const panel = host.getByRole('complementary', { name: 'Participants' });
+    const panel = host.getByRole('dialog', { name: 'Participants' });
     await expect(panel.getByText('Priya Waiting')).toBeVisible();
     await expect(panel.getByText(/Waiting (just now|\d+ min)/)).toBeVisible();
     await expectNoAccessibilityViolations(host, 'Host with someone waiting');
