@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -22,11 +23,14 @@ afterAll(async () => {
   await idp.stop();
 });
 
+// Random per run, so no secret-shaped literal is committed.
+const SESSION_SECRET = randomBytes(32).toString('base64url');
+
 function configure(appBaseUrl = APP) {
   process.env.AUTH_ISSUER = idp.issuer;
   process.env.AUTH_WEB_CLIENT_ID = 'connecto-web';
   process.env.APP_BASE_URL = appBaseUrl;
-  process.env.WEB_SESSION_SECRET = 'a-test-secret-that-is-long-enough-123456';
+  process.env.WEB_SESSION_SECRET = SESSION_SECRET;
   resetWebEnv();
   resetOidcCache();
 }

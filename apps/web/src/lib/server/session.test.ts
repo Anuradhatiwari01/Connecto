@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetWebEnv } from './env';
 import { openAttempt, openSession, sealAttempt, sealSession } from './session';
 
-const secret = 'a-test-secret-that-is-long-enough-123456';
+// Random per run, so no secret-shaped literal is committed.
+const newSecret = () => randomBytes(32).toString('base64url');
+const secret = newSecret();
 
 beforeEach(() => {
   process.env.AUTH_ISSUER = 'http://localhost:8080/realms/connecto';
@@ -32,7 +35,7 @@ describe('session cookie', () => {
 
   it('is refused under another secret', async () => {
     const value = await sealSession({ refreshToken: 'r' });
-    process.env.WEB_SESSION_SECRET = 'a-different-secret-that-is-long-enough-1';
+    process.env.WEB_SESSION_SECRET = newSecret();
     resetWebEnv();
 
     expect(await openSession(value)).toBeNull();
