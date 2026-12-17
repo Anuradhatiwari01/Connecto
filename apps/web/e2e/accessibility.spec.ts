@@ -46,7 +46,9 @@ test('the core screens have no WCAG A or AA violations', async ({ page }) => {
     await expectNoAccessibilityViolations(page, 'History');
 
     await page.getByRole('link', { name: title }).click();
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    // The list has the same title, so wait for the meeting's own page before checking it.
+    await expect(page).toHaveURL(/\/history\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('region', { name: title })).toBeVisible();
     await expectNoAccessibilityViolations(page, 'Meeting detail');
   });
 });
