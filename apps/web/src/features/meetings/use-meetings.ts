@@ -5,20 +5,30 @@ import { MEETINGS_KEY } from '@/lib/query-keys';
 import type { CreateMeetingBody, JoinCheck, JoinResponse, Meeting, MeetingList } from './types';
 
 export const UPCOMING_KEY = [...MEETINGS_KEY, 'upcoming'] as const;
+export const PAST_KEY = [...MEETINGS_KEY, 'past'] as const;
 const PAGE_SIZE = 20;
 
-/** Meetings the person hosts or is invited to that have not finished, soonest first. */
-export function useUpcomingMeetings() {
+function useMeetingPages(when: 'upcoming' | 'past', queryKey: readonly string[]) {
   return useInfiniteQuery({
-    queryKey: UPCOMING_KEY,
+    queryKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ when: 'upcoming', limit: String(PAGE_SIZE) });
+      const params = new URLSearchParams({ when, limit: String(PAGE_SIZE) });
       if (pageParam) params.set('cursor', pageParam);
       return api.get<MeetingList>(`/meetings?${params.toString()}`, { signal });
     },
     getNextPageParam: (last) => last.nextCursor,
   });
+}
+
+/** Meetings the person hosts or is invited to that have not finished, soonest first. */
+export function useUpcomingMeetings() {
+  return useMeetingPages('upcoming', UPCOMING_KEY);
+}
+
+/** Meetings the person hosted or was invited to that are over, latest first. */
+export function usePastMeetings() {
+  return useMeetingPages('past', PAST_KEY);
 }
 
 export function useCreateMeeting() {
@@ -64,9 +74,10 @@ export function useJoinMeeting(code: string) {
 }
 
 /** The meeting's details, for its title. Pre-join works without it, so a failure is not shown. */
-export function useMeetingDetails(meetingId: string) {
+export function useMeetingDetails(meetingId: string, enabled = true) {
   return useQuery({
     queryKey: [...MEETINGS_KEY, 'detail', meetingId],
+    enabled,
     queryFn: ({ signal }) => api.get<Meeting>(`/meetings/${meetingId}`, { signal }),
     retry: false,
     staleTime: 60_000,

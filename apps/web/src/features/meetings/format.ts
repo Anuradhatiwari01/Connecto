@@ -31,3 +31,17 @@ export function formatMeetingTime(iso: string, { now = new Date(), timeZone }: F
     .replace(WHITESPACE, ' ');
   return `${day} ${time}`;
 }
+
+/** "6:30 PM", for a moment inside a meeting where the day is already known. */
+export function formatClockTime(iso: string, timeZone?: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone,
+  })
+    .format(date)
+    .replace(WHITESPACE, ' ');
+}

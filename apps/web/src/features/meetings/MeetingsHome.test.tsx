@@ -30,6 +30,16 @@ describe('MeetingsHome', () => {
     push.mockReset();
   });
 
+  it('links to the past consultations', async () => {
+    renderApp(<MeetingsHome />);
+
+    expect(screen.getByRole('link', { name: 'Past consultations' })).toHaveAttribute(
+      'href',
+      '/history',
+    );
+    await screen.findByText(/No upcoming consultations/);
+  });
+
   it('shows the join form, the list and the start buttons to a host', async () => {
     renderApp(<MeetingsHome />);
 

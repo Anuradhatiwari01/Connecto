@@ -32,6 +32,15 @@ async function fetchHistory(meetingId: string, signal: AbortSignal): Promise<Cha
   return all;
 }
 
+/** The saved messages of a meeting, oldest first. Works for a meeting that has ended too. */
+export function useChatHistory(meetingId: string) {
+  return useQuery({
+    queryKey: chatKey(meetingId),
+    queryFn: ({ signal }) => fetchHistory(meetingId, signal),
+    refetchOnWindowFocus: false,
+  });
+}
+
 export interface Chat {
   /** Oldest first, one copy of each message. */
   messages: ChatMessage[];
@@ -64,11 +73,7 @@ export function useChat(meetingId: string): Chat {
   const queryClient = useQueryClient();
   const [extra, setExtra] = useState<ChatMessage[]>([]);
 
-  const history = useQuery({
-    queryKey: chatKey(meetingId),
-    queryFn: ({ signal }) => fetchHistory(meetingId, signal),
-    refetchOnWindowFocus: false,
-  });
+  const history = useChatHistory(meetingId);
 
   const add = useCallback(
     (message: ChatMessage) => setExtra((current) => mergeMessages(current, [message])),
