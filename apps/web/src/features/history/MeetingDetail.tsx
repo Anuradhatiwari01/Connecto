@@ -13,6 +13,7 @@ import {
   type Meeting,
   type MeetingParticipant,
 } from '@/features/meetings';
+import { NoteEditor } from '@/features/notes';
 import { ApiError } from '@/lib/api/errors';
 import { displayName, formatDuration, outcomeLabel, whenOf } from './format';
 
@@ -81,7 +82,7 @@ function NotFound() {
   );
 }
 
-/** One past consultation: when it was, how long, who took part, and its saved chat. */
+/** One past consultation: when it was, how long, who took part, your notes and its saved chat. */
 export function MeetingDetail({ meetingId }: { meetingId: string }) {
   const valid = UUID.test(meetingId);
   const {
@@ -169,6 +170,18 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
       </section>
 
       <People meeting={meeting} />
+
+      <section aria-labelledby="notes-heading" className="glass space-y-3 rounded-card p-6">
+        <h3 id="notes-heading" className="text-lg font-semibold text-purple-800">
+          My notes
+        </h3>
+        <p className="text-sm text-ink">Only you can see your notes.</p>
+        <NoteEditor
+          meetingId={meeting.id}
+          label="My notes"
+          readOnly={meeting.status === 'cancelled'}
+        />
+      </section>
 
       <section aria-labelledby="chat-heading" className="glass space-y-3 rounded-card p-6">
         <h3 id="chat-heading" className="text-lg font-semibold text-purple-800">

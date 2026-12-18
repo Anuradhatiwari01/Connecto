@@ -81,6 +81,7 @@ function InCall({
         <CallView
           session={joined.session}
           canEndForAll={false}
+          canTakeNotes={false}
           onLeft={onLeft}
           renderEnded={(notice) => (
             <GuestMessage title={notice.title} message={notice.message}>

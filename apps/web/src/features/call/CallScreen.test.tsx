@@ -66,6 +66,9 @@ vi.mock('@/features/auth/token', () => ({ getAccessToken: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => fake }));
 // The chat has its own tests. Here only the panel's place in the call matters, and the real one
 // would open a socket and call the API.
+vi.mock('@/features/notes', () => ({
+  NotePad: ({ meetingId }: { meetingId: string }) => <p>Notes for {meetingId}</p>,
+}));
 vi.mock('@/features/chat', () => ({
   ChatPanel: ({ meetingId }: { meetingId: string }) => <p>Chat for {meetingId}</p>,
 }));
@@ -496,14 +499,32 @@ describe('CallScreen', () => {
           .getAllByRole('button')
           .map((b) => b.textContent),
       ).toEqual([
-        'Note pad Coming soon',
+        'Note pad',
         'Share screen',
         'Transcriptions Coming soon',
         'Goal tracker Coming soon',
         'Tools Coming soon',
       ]);
-      const notes = within(row).getByRole('button', { name: 'Note pad Coming soon' });
-      expect(notes).toHaveAttribute('aria-disabled', 'true');
+      const goals = within(row).getByRole('button', { name: 'Goal tracker Coming soon' });
+      expect(goals).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('opens the note pad in the side sheet, one panel at a time, and closes it again', async () => {
+      const { user } = renderCall();
+      const tile = screen.getByRole('button', { name: 'Note pad' });
+
+      await user.click(tile);
+      expect(screen.getByRole('dialog', { name: 'Note pad' })).toBeVisible();
+      expect(screen.getByText(/^Notes for /)).toBeInTheDocument();
+      expect(tile).toHaveAttribute('aria-pressed', 'true');
+
+      await user.click(screen.getByRole('button', { name: 'Chat' }));
+      expect(screen.queryByRole('dialog', { name: 'Note pad' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Chat' })).toBeVisible();
+
+      await user.click(tile);
+      await user.click(tile);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('shares the screen like the control bar button does', async () => {

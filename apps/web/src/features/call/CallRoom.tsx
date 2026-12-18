@@ -15,6 +15,7 @@ import { useRef, useState } from 'react';
 
 import { primaryButton } from '@/components/ui/button-styles';
 import { ChatPanel } from '@/features/chat';
+import { NotePad } from '@/features/notes';
 import { useWaitingList, waitingAnnouncement, WaitingList } from '@/features/waiting';
 import { ControlBar, type SidePanel } from './ControlBar';
 import { describeToggleError, SCREEN_SHARE_UNSUPPORTED } from './device-problem';
@@ -35,7 +36,11 @@ import { useHostNotice } from './use-host-notice';
 const CAMERA_TRACKS = [{ source: Track.Source.Camera, withPlaceholder: true }];
 const SCREEN_TRACKS = [Track.Source.ScreenShare];
 
-const PANEL_LABELS: Record<SidePanel, string> = { participants: 'Participants', chat: 'Chat' };
+const PANEL_LABELS: Record<SidePanel, string> = {
+  participants: 'Participants',
+  chat: 'Chat',
+  notes: 'Note pad',
+};
 
 function canShareScreen(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
@@ -49,6 +54,7 @@ export function CallRoom({
   title,
   meetingId,
   canEndForAll,
+  canTakeNotes,
   problem,
   onProblem,
   onEndingChange,
@@ -57,6 +63,8 @@ export function CallRoom({
   title: string;
   meetingId: string;
   canEndForAll: boolean;
+  /** Notes belong to members. A guest has none, so the Note pad is not offered. */
+  canTakeNotes: boolean;
   /** A camera or microphone message, from a failed start or toggle. */
   problem: string | null;
   onProblem: (message: string | null) => void;
@@ -225,6 +233,8 @@ export function CallRoom({
                     />
                   }
                 />
+              ) : panel === 'notes' ? (
+                <NotePad meetingId={meetingId} />
               ) : (
                 <ChatPanel meetingId={meetingId} />
               )}
@@ -276,7 +286,18 @@ export function CallRoom({
           returnFocusTo={leaveRef}
         />
       </section>
-      <QuickToolsRow sharing={share.enabled} onToggleShare={toggleShare} />
+      <QuickToolsRow
+        sharing={share.enabled}
+        onToggleShare={toggleShare}
+        notes={
+          canTakeNotes
+            ? {
+                open: panel === 'notes',
+                onToggle: () => setPanel((current) => (current === 'notes' ? null : 'notes')),
+              }
+            : null
+        }
+      />
     </div>
   );
 }

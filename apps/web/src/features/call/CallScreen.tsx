@@ -41,6 +41,7 @@ export function CallScreen({ code }: { code: string }) {
     <CallView
       session={active}
       canEndForAll={active.role === 'host'}
+      canTakeNotes
       // Whatever way the call ended, the room token is of no further use. Drop it.
       onExit={clear}
       onLeft={() => router.push('/')}

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,8 +8,8 @@ import { MeetingDetail } from './MeetingDetail';
 
 const ID = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('@/features/auth/api', () => ({ api: { get, post, patch: vi.fn() } }));
+const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock('@/features/auth/api', () => ({ api: { get, post, put, patch: vi.fn() } }));
 
 const message = (id: string, senderId: string, name: string, text: string, at: string) => ({
   id,
@@ -29,9 +29,18 @@ const person = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-/** Answers the two calls the page makes: the meeting, then its chat. */
-function serve({ meeting, messages = [] }: { meeting: unknown; messages?: unknown[] }) {
+/** Answers the calls the page makes: the meeting, its chat and your note. */
+function serve({
+  meeting,
+  messages = [],
+  note = { meetingId: ID, text: '', updatedAt: null },
+}: {
+  meeting: unknown;
+  messages?: unknown[];
+  note?: unknown;
+}) {
   get.mockImplementation((url: string) => {
+    if (url === `/meetings/${ID}/notes`) return Promise.resolve(note);
     if (url === `/meetings/${ID}`) {
       return meeting instanceof Error ? Promise.reject(meeting) : Promise.resolve(meeting);
     }
@@ -46,6 +55,7 @@ describe('MeetingDetail', () => {
   beforeEach(() => {
     get.mockReset();
     post.mockReset();
+    put.mockReset();
   });
 
   it('shows the meeting and its saved chat in order, yours on the right', async () => {
@@ -83,6 +93,63 @@ describe('MeetingDetail', () => {
     expect(bubbles[1]).toHaveTextContent('Hi Ana');
     expect(bubbles[1]).toHaveClass('flex-row-reverse');
     expect(bubbles[0]).not.toHaveClass('flex-row-reverse');
+  });
+
+  it('shows your own note, and saves a change to it', async () => {
+    serve({
+      meeting: makeMeeting({ id: ID, status: 'ended', isHost: false }),
+      note: { meetingId: ID, text: 'Follow up in May', updatedAt: '2026-04-12T19:00:00.000Z' },
+    });
+    put.mockResolvedValue({
+      meetingId: ID,
+      text: 'Follow up in June',
+      updatedAt: '2026-04-13T08:00:00.000Z',
+    });
+    renderApp(<MeetingDetail meetingId={ID} />);
+
+    const field = await screen.findByRole('textbox', { name: 'My notes' });
+    expect(screen.getByRole('heading', { name: 'My notes' })).toBeVisible();
+    expect(field).toHaveValue('Follow up in May');
+    expect(field).not.toHaveAttribute('readonly');
+
+    fireEvent.change(field, { target: { value: 'Follow up in June' } });
+    // Saving waits for a pause in typing.
+    await waitFor(
+      () =>
+        expect(put).toHaveBeenCalledWith(`/meetings/${ID}/notes`, {
+          text: 'Follow up in June',
+          updatedAt: '2026-04-12T19:00:00.000Z',
+        }),
+      { timeout: 3000 },
+    );
+  });
+
+  it('keeps the rest of the page when the note cannot be loaded', async () => {
+    serve({
+      meeting: makeMeeting({ id: ID, title: 'Spring review', status: 'ended' }),
+      note: undefined,
+    });
+    const served = get.getMockImplementation()!;
+    get.mockImplementation((url: string) =>
+      url === `/meetings/${ID}/notes` ? Promise.reject(new ApiError(500, 'boom')) : served(url),
+    );
+    renderApp(<MeetingDetail meetingId={ID} />);
+
+    expect(await screen.findByText('Could not load your note.')).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Spring review' })).toBeVisible();
+    expect(await screen.findByText('Nobody sent a message in this consultation.')).toBeVisible();
+  });
+
+  it('shows the note of a cancelled consultation, but read only', async () => {
+    serve({
+      meeting: makeMeeting({ id: ID, status: 'cancelled', isHost: true }),
+      note: { meetingId: ID, text: 'Never held', updatedAt: '2026-04-12T19:00:00.000Z' },
+    });
+    renderApp(<MeetingDetail meetingId={ID} />);
+
+    const field = await screen.findByRole('textbox', { name: 'My notes' });
+    expect(field).toHaveValue('Never held');
+    expect(field).toHaveAttribute('readonly');
   });
 
   it('offers Edit and Cancel to the host of a consultation that has not started, and Cancelled shows once it is', async () => {
@@ -181,6 +248,9 @@ describe('MeetingDetail', () => {
     get.mockImplementation((url: string) => {
       if (url === `/meetings/${ID}`) {
         return Promise.resolve(makeMeeting({ id: ID, status: 'ended' }));
+      }
+      if (url === `/meetings/${ID}/notes`) {
+        return Promise.resolve({ meetingId: ID, text: '', updatedAt: null });
       }
       return failing
         ? Promise.reject(new ApiError(503, 'busy'))

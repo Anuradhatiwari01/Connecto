@@ -55,6 +55,14 @@ test('a guest joins from an invite link, chats with the host and sees nothing el
     await expectNoAccessibilityViolations(guest, 'Guest call');
   });
 
+  await test.step('the guest has no note pad: notes are for signed-in members', async () => {
+    const tile = guest.getByRole('button', { name: 'Note pad For signed-in members' });
+    await expect(tile).toHaveAttribute('aria-disabled', 'true');
+    // It is aria-disabled, which Playwright will not click, so the press is forced.
+    await tile.click({ force: true });
+    await expect(guest.getByRole('dialog')).toHaveCount(0);
+  });
+
   await test.step('the guest and the host chat', async () => {
     await openChat(guest);
     const toHost = `Hello Doctor ${Date.now()}`;
