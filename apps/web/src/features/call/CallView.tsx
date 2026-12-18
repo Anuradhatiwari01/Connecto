@@ -37,12 +37,14 @@ export function CallCard({ children }: { children: ReactNode }) {
 export function CallView({
   session,
   canEndForAll,
+  canTakeNotes,
   onLeft,
   onExit,
   renderEnded,
 }: {
   session: CallSession;
   canEndForAll: boolean;
+  canTakeNotes: boolean;
   onLeft: () => void;
   onExit?: () => void;
   renderEnded: (notice: DisconnectNotice) => ReactNode;
@@ -112,6 +114,7 @@ export function CallView({
         title={session.title ?? 'Consultation'}
         meetingId={session.meetingId}
         canEndForAll={canEndForAll}
+        canTakeNotes={canTakeNotes}
         problem={problem}
         onProblem={setProblem}
         onEndingChange={(ending) => {

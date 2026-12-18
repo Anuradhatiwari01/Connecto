@@ -71,6 +71,19 @@ describe('createApiClient', () => {
     expect(headersOf(fetchMock, 1)['content-type']).toBeUndefined();
   });
 
+  it('sends a PUT with a JSON body', async () => {
+    const { client, fetchMock } = setup([json({ saved: true })]);
+
+    await expect(client.put('/meetings/m1/notes', { text: 'hi' })).resolves.toEqual({
+      saved: true,
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/meetings/m1/notes');
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe('{"text":"hi"}');
+  });
+
   it('returns undefined for 204', async () => {
     const { client } = setup([new Response(null, { status: 204 })]);
     await expect(client.delete('/things/1')).resolves.toBeUndefined();
