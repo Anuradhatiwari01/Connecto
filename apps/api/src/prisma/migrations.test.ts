@@ -36,6 +36,7 @@ describe('migrations', () => {
       'meeting_participants',
       'meetings',
       'messages',
+      'notes',
       'organization_invitations',
       'organizations',
       'users',

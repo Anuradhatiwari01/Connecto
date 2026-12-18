@@ -11,6 +11,7 @@ import { ChatModule } from './modules/chat';
 import { HealthModule } from './modules/health';
 import { LivekitModule } from './modules/livekit';
 import { MeetingsModule } from './modules/meetings';
+import { NotesModule } from './modules/notes';
 import { OnboardingModule } from './modules/onboarding';
 import { OrganizationsModule } from './modules/organizations';
 import { UsersModule } from './modules/users';
@@ -34,6 +35,7 @@ import { PrismaModule } from './prisma';
     LivekitModule,
     MeetingsModule,
     ChatModule,
+    NotesModule,
   ],
   providers: [
     // Order matters: throttle first so unauthenticated floods are cheap, then
