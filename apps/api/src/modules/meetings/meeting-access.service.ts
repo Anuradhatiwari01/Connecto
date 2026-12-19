@@ -58,6 +58,64 @@ export class MeetingAccessService {
     };
   }
 
+  /**
+   * The person behind an invitee row, for the host of that row's meeting only. Null when the row
+   * does not exist, is in another organization, or the caller is not the host. `userId` is null
+   * when the invitee has no account yet: a row is linked to its user at their first join, so one
+   * that has an account but has not joined is found by the email they were invited with.
+   */
+  async findInvitee(
+    principal: Principal,
+    participantId: string,
+  ): Promise<{ meetingId: string; status: MeetingStatus; userId: string | null } | null> {
+    const row = await this.prisma.meetingParticipant.findFirst({
+      where: {
+        id: participantId,
+        organizationId: principal.organizationId,
+        role: 'participant',
+        meeting: { organizationId: principal.organizationId, hostId: principal.userId },
+      },
+      select: {
+        meetingId: true,
+        userId: true,
+        inviteEmail: true,
+        meeting: { select: { status: true } },
+      },
+    });
+    if (!row) {
+      return null;
+    }
+    const account =
+      row.userId ??
+      (row.inviteEmail
+        ? (
+            await this.prisma.user.findFirst({
+              where: { organizationId: principal.organizationId, email: row.inviteEmail },
+              select: { id: true },
+            })
+          )?.id
+        : undefined);
+    return { meetingId: row.meetingId, status: row.meeting.status, userId: account ?? null };
+  }
+
+  /** Title and time of some meetings of an organization, by id, for lists that show where an item came from. */
+  async summarize(
+    organizationId: string,
+    meetingIds: string[],
+  ): Promise<Map<string, { title: string; at: Date }>> {
+    if (meetingIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.prisma.meeting.findMany({
+      where: { organizationId, id: { in: meetingIds } },
+      select: { id: true, title: true, scheduledAt: true, createdAt: true },
+    });
+    // The same time the history list orders by: scheduled, or created for an instant meeting.
+    return new Map(
+      rows.map((row) => [row.id, { title: row.title, at: row.scheduledAt ?? row.createdAt }]),
+    );
+  }
+
   /** Access for whoever is calling: a member, or a guest. */
   findForActor(actor: Actor, meetingId: string): Promise<MeetingAccess | null> {
     return actor.kind === 'member'

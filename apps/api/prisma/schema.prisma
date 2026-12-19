@@ -46,6 +46,14 @@ enum AdmissionStatus {
   @@map("admission_status")
 }
 
+enum GoalStatus {
+  not_started
+  in_progress
+  done
+
+  @@map("goal_status")
+}
+
 model Organization {
   id        String   @id @default(uuid(7)) @db.Uuid
   name      String
@@ -58,6 +66,7 @@ model Organization {
   invitations         OrganizationInvitation[]
   messages            Message[]
   notes               Note[]
+  goals               Goal[]
 
   @@map("organizations")
 }
@@ -81,6 +90,8 @@ model User {
   sentInvitations     OrganizationInvitation[]
   messages            Message[]
   notes               Note[]
+  createdGoals        Goal[]                   @relation("GoalCreator")
+  goals               Goal[]                   @relation("GoalParticipant")
 
   @@unique([organizationId, email])
   @@index([organizationId])
@@ -111,6 +122,7 @@ model Meeting {
   participants MeetingParticipant[]
   messages     Message[]
   notes        Note[]
+  goals        Goal[]
 
   @@index([organizationId, scheduledAt])
   @@index([organizationId, status])
@@ -236,4 +248,32 @@ model Note {
   @@index([organizationId])
   @@index([userId])
   @@map("notes")
+}
+
+/// A goal one person (the creator, a host) sets for another (the participant) in a meeting (FR-7.4).
+/// The pair is the identity: a goal outlives its meeting, and meetingId only records where it was
+/// set. Only those two people can see it. The title is consultation data: it is never logged.
+model Goal {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  organizationId    String     @map("organization_id") @db.Uuid
+  meetingId         String     @map("meeting_id") @db.Uuid
+  createdById       String     @map("created_by_id") @db.Uuid
+  participantUserId String     @map("participant_user_id") @db.Uuid
+  /// 1 to 200 characters, enforced by a check constraint as well as by validation.
+  title             String
+  status            GoalStatus @default(not_started)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  meeting      Meeting      @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation("GoalCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  participant  User         @relation("GoalParticipant", fields: [participantUserId], references: [id], onDelete: Cascade)
+
+  /// A participant's goals, newest first, and the goals one host set for one participant.
+  @@index([participantUserId, createdAt, id])
+  @@index([createdById, participantUserId, createdAt, id])
+  @@index([organizationId])
+  @@index([meetingId])
+  @@map("goals")
 }

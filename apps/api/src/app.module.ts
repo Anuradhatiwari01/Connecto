@@ -8,6 +8,7 @@ import { AppLoggerModule } from './common/logging/logging.module';
 import { AppConfigModule } from './config';
 import { AuthGuard, AuthModule, RolesGuard } from './modules/auth';
 import { ChatModule } from './modules/chat';
+import { GoalsModule } from './modules/goals';
 import { HealthModule } from './modules/health';
 import { LivekitModule } from './modules/livekit';
 import { MeetingsModule } from './modules/meetings';
@@ -36,6 +37,7 @@ import { PrismaModule } from './prisma';
     MeetingsModule,
     ChatModule,
     NotesModule,
+    GoalsModule,
   ],
   providers: [
     // Order matters: throttle first so unauthenticated floods are cheap, then

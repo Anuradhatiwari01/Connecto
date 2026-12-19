@@ -33,6 +33,7 @@ describe('migrations', () => {
 
   it('creates the expected tables', () => {
     expect([...tables.keys()].sort()).toEqual([
+      'goals',
       'meeting_participants',
       'meetings',
       'messages',
@@ -68,6 +69,8 @@ describe('migrations', () => {
     expect(sql).toContain('CREATE UNIQUE INDEX "meetings_join_code_key"');
     expect(sql).toContain('"meeting_participants_identity_check"');
     expect(sql).toContain('"messages_body_check"');
+    expect(sql).toContain('"goals_title_check"');
+    expect(sql).toContain('"goals_pair_check"');
   });
 
   it('indexes the history list: its sort expression and invitee emails', () => {

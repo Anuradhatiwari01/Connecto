@@ -369,6 +369,16 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 - **Trade-offs:** A waiter who loses their connection for a moment drops off the list and has to ask to join again (the web app does it for them). The toggle can only be changed before the meeting starts, with the rest of the meeting's settings. Org admins who are not the host cannot manage the list.
 - **Revisit when:** Hosts need to change the setting during a call, or lock a meeting.
 
+### ADR-018: Goals belong to a host and a participant, not to a meeting
+
+- **Decision:** A goal is identified by the pair (the host who set it, the participant it is for). The meeting it was set in is recorded (`meeting_id`) so history can show where it came from, but the goal outlives that meeting, and the participant sees one list across all sessions. The host sets a goal with `POST /meetings/:id/goals`, naming the invitee row of that meeting; the invitee needs an account (a guest by link has none, and an email invitee who has an account but has not joined yet is found by the email they were invited with). Both people can change the status; only the host can change the title (`PATCH /goals/:goalId`, 403 for the participant). `GET /goals` returns the goals set for the caller, or with `participantId` (any invitee row of the host's meetings) the ones the caller set for that person, newest first, with the meeting each came from.
+- **Visibility:** exactly the host who set it and the participant. Every query filters by organization and by those two ids; a goal of someone else's answers 404, like one that does not exist. Another host in the same organization does not see goals a colleague set for the same person.
+- **Realtime:** the goals module announces each saved change as a domain event (`goal.changed`); the chat gateway, which owns the sockets, sends it to a per-member room (`user:<id>`) that a member's connection joins at the handshake, so it reaches the other side on any open tab without the client asking, and never reaches a guest. A repeat of what is already true changes and announces nothing.
+- **Why:** The issue's requirement is that progress carries over to later sessions, which a per-meeting goal cannot do. Naming the participant by the invitee row, which the web already has from the meeting, avoids exposing user ids first.
+- **Rejected:** Goals per meeting (history would be a set of unrelated lists). Letting any host of the organization see a participant's goals (a goal can be health information).
+- **Trade-offs:** Goal text is consultation data, so it is stored and sent only to the two people and is never logged. There is no delete or archive yet. The cursor helper is a third copy (chat, meetings, goals) and can move to `common/` when it is next touched.
+- **Revisit when:** A participant works with several hosts and wants one view per host, or goals need sharing with a care team.
+
 ## 6. API design
 
 ### 6.1 REST (control plane)
@@ -393,7 +403,9 @@ Each record lists the decision, the reasoning, what we rejected, and the trigger
 | `POST /meetings/:id/recording` | Start or stop recording |
 | `GET /recordings/:id/playback` | Signed playback URL |
 | `GET/POST /meetings/:id/notes` | Session notes |
-| `GET/POST /meetings/:id/goals` | Goal tracker items |
+| `POST /meetings/:id/goals` | Host: set a goal for an invitee who has an account (ADR-018) |
+| `GET /goals` | Goals set for you across sessions, or with `participantId` (host) the ones you set for that person. Cursor pagination, newest first |
+| `PATCH /goals/:goalId` | The host changes title and status; the participant changes only the status |
 | `GET /meetings/:id/transcript` | Transcript |
 | `POST /webhooks/livekit` | Signed LiveKit webhooks (internal only) |
 
@@ -412,6 +424,7 @@ The OpenAPI spec is generated from the code, and the web client uses a typed cli
 | `chat.typing` | both | Typing indicator (later) |
 | `presence.update` | server to client | Participant joined, left, hand raised (later) |
 | `meeting.event` | server to client | Recording started, host ended meeting, admitted (later) |
+| `goal.changed` | server to client | A goal (same shape as the REST goal) was created or changed. Sent to the host who set it and the participant, on every connection of theirs, and to nobody else (ADR-018) |
 
 Connect to path `/ws` with the bearer token in the handshake (`auth: { token }` or an `Authorization` header). The token is verified once, the account is loaded, and the connection ends when the token expires. Every acknowledgement is `{ ok: true, data }` or `{ ok: false, error: { status, message } }`, with the same status codes as the REST endpoints. Messages are validated, rate limited (one limit shared with REST) and persisted before fan-out, and access is re-checked on every send. Redis pub/sub connects API instances, so a message sent through one reaches clients on any other.
 

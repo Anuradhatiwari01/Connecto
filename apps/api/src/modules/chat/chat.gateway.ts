@@ -40,6 +40,7 @@ import {
   type MeetingWaitingStartedEvent,
   WaitingRoomService,
 } from '../meetings';
+import { GOAL_EVENTS, type GoalChangedEvent, type GoalDto } from '../goals';
 import { ChatService } from './chat.service';
 import type { MessageDto } from './dto/message.dto';
 import { type Ack, ChatSendDto, JoinMeetingRoomDto } from './dto/realtime.dto';
@@ -64,6 +65,8 @@ interface ServerEvents {
   'waiting.admitted': (entry: { meetingId: string }) => void;
   /** To a waiter: the host refused them. */
   'waiting.denied': (entry: { meetingId: string }) => void;
+  /** To the host and the participant of a goal: it was created or changed. */
+  'goal.changed': (goal: GoalDto) => void;
 }
 export interface WaitingJoinedPayload {
   meetingId: string;
@@ -89,6 +92,8 @@ export const roomOf = (meetingId: string): string => `meeting:${meetingId}`;
 export const hostRoomOf = (meetingId: string): string => `waiting-host:${meetingId}`;
 /** Where one waiter hears the host's decision. Only that invitee can join it. */
 export const waiterRoomOf = (participantId: string): string => `waiting-waiter:${participantId}`;
+/** Every connection of one member. It is joined at the handshake and never by request, so only that member is in it. */
+export const userRoomOf = (userId: string): string => `user:${userId}`;
 
 /**
  * Real-time chat. A client connects with its bearer token, joins the rooms of meetings it
@@ -137,6 +142,13 @@ export class ChatGateway implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void {
     for (const timer of this.graceTimers) clearTimeout(timer);
     this.graceTimers.clear();
+  }
+
+  handleConnection(socket: ChatSocket): void {
+    // A guest has no account, so nothing addressed to a user reaches them.
+    if (socket.data.actor.kind === 'member') {
+      void socket.join(userRoomOf(socket.data.actor.principal.userId));
+    }
   }
 
   handleDisconnect(socket: ChatSocket): void {
@@ -292,6 +304,13 @@ export class ChatGateway implements OnModuleInit, OnModuleDestroy {
       .emit(event.decision === 'admitted' ? 'waiting.admitted' : 'waiting.denied', {
         meetingId: event.meetingId,
       });
+  }
+
+  @OnEvent(GOAL_EVENTS.changed)
+  onGoalChanged({ goal }: GoalChangedEvent): void {
+    this.server
+      ?.to([userRoomOf(goal.createdById), userRoomOf(goal.participantUserId)])
+      .emit('goal.changed', goal);
   }
 
   /** The invitee has no connection left that is waiting for them, so they are off the list. */
